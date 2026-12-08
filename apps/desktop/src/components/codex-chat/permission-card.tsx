@@ -1,7 +1,12 @@
 import { type FC } from "react";
 import { ShieldQuestionIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { Approval } from "@/lib/agent-approvals";
 import { useCodexChatStore } from "@/stores/codex-chat-store";
+
+// A stable empty list: returning a fresh `[]` from a store selector makes React
+// see a new snapshot on every render and loop until it crashes (React error #185).
+const NO_APPROVALS: Approval[] = [];
 
 /**
  * Shown when the assistant was refused a command. It says exactly what was wanted;
@@ -9,7 +14,8 @@ import { useCodexChatStore } from "@/stores/codex-chat-store";
  */
 export const PermissionCard: FC = () => {
   const approvals = useCodexChatStore(
-    (s) => s.tabs.find((t) => t.id === s.activeTabId)?.approvals ?? [],
+    (s) =>
+      s.tabs.find((t) => t.id === s.activeTabId)?.approvals ?? NO_APPROVALS,
   );
   const streaming = useCodexChatStore((s) => s.isStreaming);
   const approve = useCodexChatStore((s) => s.approveAndContinue);
