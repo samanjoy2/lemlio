@@ -1,4 +1,5 @@
 import { useProjectGroups } from "@/stores/project-groups-store";
+import { previewCleanup, runCleanup } from "@/lib/drive-cleanup";
 import { backupProject } from "@/lib/collaboration/runtime";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -22,6 +23,8 @@ import {
   type DriveAvailableProject,
 } from "@/lib/drive-discovery";
 const KEY = "lemlio-drive-pending";
+/** Every upload is a full copy, so continuous editing is grouped into one. */
+const UPLOAD_INTERVAL = 10 * 60 * 1000;
 type Pending = { path: string; version: string; rename?: boolean };
 export function useDriveBackup() {
   useEffect(() => {
@@ -44,20 +47,38 @@ export function useDriveBackup() {
     let warned = false;
     let disposed = false;
     let lastRemoteCheck = -Infinity;
+    let lastFullCleanup = -Infinity;
+    const nextUpload = new Map<string, number>();
     const remoteInterval = 5 * 60 * 1000;
     const persist = () =>
       localStorage.setItem(KEY, JSON.stringify([...queue.values()]));
     const failed = (error: unknown) => {
       const message = String(error).startsWith("DRIVE_CONFLICT:")
-        ? "Both versions need review in Google Drive settings. Local files are kept."
+        ? "Both versions need review in backup settings. Local files are kept."
         : String(error);
       localStorage.setItem("lemlio-drive-backup-error", message);
       if (!warned) {
-        toast.error("Google Drive backup will retry", {
+        toast.error("Backup will retry", {
           description: message,
         });
         warned = true;
       }
+    };
+    // Cleanup is a bonus: a failure never affects the backup itself.
+    const cleanProject = async (projectId?: string) => {
+      if (!projectId || !useSettingsStore.getState().autoCleanBackups) return;
+      await invoke("drive_cleanup_project", { projectId }).catch(() => {});
+    };
+    const makeRoom = async () => {
+      if (
+        !useSettingsStore.getState().autoCleanBackups ||
+        Date.now() - lastFullCleanup < 60 * 60 * 1000
+      )
+        return;
+      lastFullCleanup = Date.now();
+      await previewCleanup()
+        .then((preview) => runCleanup(preview))
+        .catch(() => {});
     };
     const pump = async () => {
       if (
@@ -81,6 +102,7 @@ export function useDriveBackup() {
               .scope?.paths.some((p) => projectPathKey(p) === key)
           )
             continue;
+          if (!item.rename && Date.now() < (nextUpload.get(key) ?? 0)) continue;
           const previous = projectDriveStatus(item.path);
           if (previous.paused || previous.conflict || previous.incoming)
             continue;
@@ -97,6 +119,8 @@ export function useDriveBackup() {
             const result = await backupProject<{
               lastBackup?: number;
               sourceRevision?: string;
+              uploadedFiles?: number;
+              projectId?: string;
             }>({
               projectPath: item.path,
               ...(item.rename ? { renameBackup: true } : {}),
@@ -105,9 +129,14 @@ export function useDriveBackup() {
             if (queue.get(key)?.version === item.version) queue.delete(key);
             else updateDriveBackup(item.path, "pending");
             persist();
+            if (result?.uploadedFiles) {
+              nextUpload.set(key, Date.now() + UPLOAD_INTERVAL);
+              await cleanProject(result.projectId);
+            }
           } catch (error) {
             updateDriveBackup(item.path, "failed", { error: String(error) });
             failed(error);
+            if (String(error).includes("insufficient_space")) await makeRoom();
           }
         }
       } catch (error) {

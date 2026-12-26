@@ -12,8 +12,42 @@ import {
 } from "lucide-react";
 import { useDocumentStore } from "@/stores/document-store";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+
+/** Whether the window is full screen, where macOS hides its window buttons. */
+function useFullscreen(enabled: boolean) {
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    const appWindow = getCurrentWindow();
+    const refresh = () =>
+      void appWindow
+        .isFullscreen()
+        .then((value) => {
+          if (!disposed) setFullscreen(value);
+        })
+        .catch(() => {});
+    refresh();
+    void appWindow
+      .onResized(refresh)
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else stop = unlisten;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, [enabled]);
+  return fullscreen;
+}
 
 export function WindowHeader() {
+  const isMac = navigator.userAgent.includes("Macintosh");
+  const fullscreen = useFullscreen(isMac);
   const root = useDocumentStore((s) => s.projectRoot);
   const file = useDocumentStore(
     (s) => s.files.find((f) => f.id === s.activeFileId)?.name,
@@ -36,7 +70,7 @@ export function WindowHeader() {
       window.removeEventListener("project-library-changed", refresh);
     };
   }, [root]);
-  if (!navigator.userAgent.includes("Windows")) return null;
+  if (!isMac && !navigator.userAgent.includes("Windows")) return null;
   const saveThen = async (action: () => void | Promise<void>) => {
     try {
       await useDocumentStore.getState().saveAllFiles();
@@ -48,8 +82,18 @@ export function WindowHeader() {
     }
   };
   return (
-    <header className="app-window-header">
-      <div className="app-window-brand" data-tauri-drag-region>
+    <header
+      className={cn(
+        "app-window-header",
+        isMac && "app-window-header-mac",
+        isMac && fullscreen && "app-window-header-fullscreen",
+      )}
+      data-tauri-drag-region
+    >
+      <div
+        className="app-window-brand"
+        data-tauri-drag-region={isMac ? "deep" : true}
+      >
         <img src="/icon-192.png" alt="" />
         <span>Lemlio</span>
       </div>
@@ -86,13 +130,16 @@ export function WindowHeader() {
       <div
         className="h-full min-w-3 flex-1"
         data-tauri-drag-region
-        onDoubleClick={() => void getCurrentWindow().toggleMaximize()}
+        // Tauri already handles the double click on macOS.
+        onDoubleClick={
+          isMac ? undefined : () => void getCurrentWindow().toggleMaximize()
+        }
       />
       {!root && (
         <button
           type="button"
           className="app-window-action"
-          title="Search projects (Ctrl+K)"
+          title={`Search projects (${isMac ? "⌘K" : "Ctrl+K"})`}
           aria-label="Search projects"
           onClick={() =>
             window.dispatchEvent(new Event("lemlio-focus-project-search"))
@@ -132,38 +179,40 @@ export function WindowHeader() {
       >
         <SettingsIcon size={15} />
       </button>
-      <div className="app-window-controls">
-        <button
-          type="button"
-          aria-label="Minimize window"
-          onClick={() => void getCurrentWindow().minimize()}
-        >
-          <MinusIcon size={14} />
-        </button>
-        <button
-          type="button"
-          aria-label="Maximize or restore window"
-          onClick={() => void getCurrentWindow().toggleMaximize()}
-        >
-          <SquareIcon size={12} />
-        </button>
-        <button
-          type="button"
-          aria-label="Close window"
-          className="app-window-close"
-          onClick={() =>
-            void getCurrentWindow()
-              .close()
-              .catch((error) =>
-                toast.error("Could not close Lemlio", {
-                  description: String(error),
-                }),
-              )
-          }
-        >
-          <XIcon size={15} />
-        </button>
-      </div>
+      {!isMac && (
+        <div className="app-window-controls">
+          <button
+            type="button"
+            aria-label="Minimize window"
+            onClick={() => void getCurrentWindow().minimize()}
+          >
+            <MinusIcon size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label="Maximize or restore window"
+            onClick={() => void getCurrentWindow().toggleMaximize()}
+          >
+            <SquareIcon size={12} />
+          </button>
+          <button
+            type="button"
+            aria-label="Close window"
+            className="app-window-close"
+            onClick={() =>
+              void getCurrentWindow()
+                .close()
+                .catch((error) =>
+                  toast.error("Could not close Lemlio", {
+                    description: String(error),
+                  }),
+                )
+            }
+          >
+            <XIcon size={15} />
+          </button>
+        </div>
+      )}
     </header>
   );
 }

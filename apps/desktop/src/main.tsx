@@ -39,17 +39,6 @@ listen("window-focus-restored", () => {
   dispatchVisibilityRestored("window-focus-restored");
 });
 
-// Platform-specific titlebar height adjustments
-if (navigator.userAgent.includes("Windows")) {
-  // Windows already reserves a native titlebar above the webview.
-  document.documentElement.style.setProperty("--titlebar-height", "0px");
-  document.documentElement.style.setProperty("--traffic-light-width", "0px");
-} else if (!navigator.userAgent.includes("Macintosh")) {
-  // Linux and others: no overlay titlebar
-  document.documentElement.style.setProperty("--titlebar-height", "0px");
-  document.documentElement.style.setProperty("--traffic-light-width", "0px");
-}
-
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element #root not found");
 const rootContainer: HTMLElement = rootEl;

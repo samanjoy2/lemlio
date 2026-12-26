@@ -1,6 +1,6 @@
 [package]
 name = "prismpro-desktop"
-version = "1.5.0"
+version = "1.7.0"
 description = "AI-powered LaTeX writing workspace"
 edition = "2021"
 
@@ -49,8 +49,10 @@ aes-gcm = "0.10"
 unwrap_used = "deny"
 expect_used = "deny"
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(target_os = "macos")'.dev-dependencies]
 keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSImage", "NSRunningApplication"] }
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString"] }

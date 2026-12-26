@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { ActivityOrb } from "@/components/activity-feedback";
+import { setPreviewPage } from "@/lib/agent-context";
 import {
   SearchIcon,
   PanelsTopLeftIcon,
@@ -64,6 +65,12 @@ import {
   type CaptureResult,
 } from "./pdf-viewer";
 import { resolveTexRoot } from "@/stores/document-store";
+import {
+  type ClickedText,
+  findInFiles,
+  locateInSource,
+  type SourceRange,
+} from "@/lib/pdf-source";
 import { createLogger } from "@/lib/debug/logger";
 
 const log = createLogger("pdf-preview");
@@ -96,7 +103,7 @@ export function PdfPreview() {
   const autoCompile = useSettingsStore((s) => s.autoCompile);
   const setAutoCompile = useSettingsStore((s) => s.setAutoCompile);
   const compilerBackend = useSettingsStore((s) => s.compilerBackend);
-  const setCompilerBackend = useSettingsStore((s) => s.setCompilerBackend);
+
   const pdfRevision = useDocumentStore((s) => s.pdfRevision);
   const compileError = useDocumentStore((s) => s.compileError);
   const isCompiling = useDocumentStore((s) => s.isCompiling);
@@ -106,6 +113,48 @@ export function PdfPreview() {
   const setIsCompiling = useDocumentStore((s) => s.setIsCompiling);
   const content = useDocumentStore((s) => s.content);
   const projectRoot = useDocumentStore((s) => s.projectRoot);
+  const [projectCompiler, setProjectCompiler] = useState("default");
+  const [compilerReady, setCompilerReady] = useState(false);
+  const [compilerSaving, setCompilerSaving] = useState(false);
+  const compilerProjectRef = useRef(projectRoot);
+  compilerProjectRef.current = projectRoot;
+  useEffect(() => {
+    let cancelled = false;
+    setCompilerReady(false);
+    setCompilerSaving(false);
+    if (projectRoot) {
+      invoke<string>("project_compiler", { projectDir: projectRoot })
+        .then((choice) => {
+          if (!cancelled) {
+            setProjectCompiler(choice);
+            setCompilerReady(true);
+          }
+        })
+        .catch((error) => {
+          if (!cancelled) toast.error(String(error));
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [projectRoot]);
+  const saveCompiler = async (compiler: string) => {
+    if (!projectRoot) return;
+    const savingProject = projectRoot;
+    setCompilerSaving(true);
+    try {
+      await invoke("project_compiler", { projectDir: projectRoot, compiler });
+      if (compilerProjectRef.current !== savingProject) return;
+      setProjectCompiler(compiler);
+      toast.success("Compiler saved for this project. Recompile to apply.");
+    } catch (error) {
+      if (compilerProjectRef.current === savingProject)
+        toast.error(String(error));
+    } finally {
+      if (compilerProjectRef.current === savingProject)
+        setCompilerSaving(false);
+    }
+  };
   const files = useDocumentStore((s) => s.files);
   const mainFileId = useDocumentStore((s) => s.mainFileId);
   const setMainFile = useDocumentStore((s) => s.setMainFile);
@@ -126,6 +175,7 @@ export function PdfPreview() {
   const [numPages, setNumPages] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageInputValue, setPageInputValue] = useState<string>("1");
+  useEffect(() => setPreviewPage(currentPage), [currentPage]);
   const [isEditingPage, setIsEditingPage] = useState(false);
   const scrollToPageRef = useRef<((page: number) => void) | null>(null);
   const [scale, setScale] = useState<number>(1.0);
@@ -202,47 +252,81 @@ export function PdfPreview() {
     [content, requestJumpToPosition],
   );
 
-  const handleSynctexClick = useCallback(
-    async (page: number, x: number, y: number) => {
-      if (!projectRoot) return;
-      const result = await synctexEdit(projectRoot, page, x, y);
-      if (!result) return;
-
-      const normalize = (p: string) =>
-        p.replace(/\\/g, "/").replace(/^\.\//, "");
-      const normalizedTarget = normalize(result.file);
-      const targetFile = files.find(
-        (f) => normalize(f.relativePath) === normalizedTarget,
-      );
-      if (!targetFile) return;
-
-      const state = useDocumentStore.getState();
-      const needsSwitch = state.activeFileId !== targetFile.id;
-      if (needsSwitch) {
-        setActiveFile(targetFile.id);
-      }
-
-      const fileContent = targetFile.content ?? "";
-      const fileLines = fileContent.split("\n");
-      const targetLine = Math.max(1, Math.min(result.line, fileLines.length));
-      let offset = 0;
-      for (let i = 0; i < targetLine - 1; i++) {
-        offset += fileLines[i].length + 1;
-      }
-      if (result.column > 0) {
-        offset += Math.min(
-          result.column,
-          fileLines[targetLine - 1]?.length ?? 0,
-        );
-      }
-
-      if (needsSwitch) {
-        setTimeout(() => requestJumpToPosition(offset), 100);
+  const jumpInFile = useCallback(
+    (id: string, { from, to }: SourceRange) => {
+      if (useDocumentStore.getState().activeFileId !== id) {
+        setActiveFile(id);
+        // The editor for the other file is created first.
+        setTimeout(() => requestJumpToPosition(from, to), 100);
       } else {
-        requestJumpToPosition(offset);
+        requestJumpToPosition(from, to);
       }
     },
-    [projectRoot, files, setActiveFile, requestJumpToPosition],
+    [setActiveFile, requestJumpToPosition],
+  );
+
+  /** Open a source location in the editor, at the clicked word if it is there. */
+  const openSource = useCallback(
+    async (file: string, line: number, clicked?: ClickedText) => {
+      const normalize = (path: string) =>
+        path.replace(/\\/g, "/").replace(/^\.\//, "");
+      const wanted = normalize(file);
+      const target =
+        files.find((f) => normalize(f.relativePath) === wanted) ??
+        files.find(
+          (f) =>
+            normalize(f.relativePath).toLowerCase() === wanted.toLowerCase(),
+        );
+      if (!target) {
+        const found = clicked && findInFiles(files, clicked);
+        if (!found) return false;
+        jumpInFile(found.id, found.range);
+        return true;
+      }
+      const store = useDocumentStore.getState();
+      if (target.content === undefined) await store.loadFileContent(target.id);
+      const content =
+        useDocumentStore.getState().files.find((f) => f.id === target.id)
+          ?.content ?? "";
+      const range = locateInSource(content, line, clicked);
+      const reference =
+        clicked && !range.matched
+          ? findInFiles(
+              files.filter((f) => f.relativePath.endsWith(".bib")),
+              clicked,
+            )
+          : null;
+      if (reference) jumpInFile(reference.id, reference.range);
+      else jumpInFile(target.id, range);
+      return true;
+    },
+    [files, jumpInFile],
+  );
+
+  const currentRootPath = files.find(
+    (f) => f.id === currentRootFileId,
+  )?.relativePath;
+
+  const handleSynctexClick = useCallback(
+    async (page: number, x: number, y: number, clicked: ClickedText) => {
+      if (!projectRoot) return;
+      const result = await synctexEdit(
+        projectRoot,
+        page,
+        x,
+        y,
+        currentRootPath,
+      );
+      if (result && (await openSource(result.file, result.line, clicked)))
+        return;
+      toast.info(
+        result
+          ? `This text comes from ${result.file}, which is not one of the project's files.`
+          : "Recompile once to link this PDF to its source.",
+        { id: "pdf-source" },
+      );
+    },
+    [projectRoot, currentRootPath, openSource],
   );
 
   // Resolved source location from synctex
@@ -266,6 +350,7 @@ export function PdfPreview() {
       pdfSelection.pageNumber,
       pdfSelection.pdfX,
       pdfSelection.pdfY,
+      currentRootPath,
     )
       .then((result) => {
         if (cancelled || !result) return;
@@ -275,7 +360,7 @@ export function PdfPreview() {
     return () => {
       cancelled = true;
     };
-  }, [pdfSelection, projectRoot]);
+  }, [pdfSelection, projectRoot, currentRootPath]);
 
   const pdfContextLabel = resolvedSource
     ? `~@${resolvedSource.file}:${resolvedSource.line}`
@@ -284,41 +369,9 @@ export function PdfPreview() {
       : "";
 
   const navigateToSource = useCallback(() => {
-    if (!resolvedSource) return;
-    const normalize = (p: string) => p.replace(/\\/g, "/").replace(/^\.\//, "");
-    const normalizedTarget = normalize(resolvedSource.file);
-    const targetFile = files.find(
-      (f) => normalize(f.relativePath) === normalizedTarget,
-    );
-    if (!targetFile) return;
-
-    const state = useDocumentStore.getState();
-    const needsSwitch = state.activeFileId !== targetFile.id;
-    if (needsSwitch) setActiveFile(targetFile.id);
-
-    const fileContent = targetFile.content ?? "";
-    const fileLines = fileContent.split("\n");
-    const targetLine = Math.max(
-      1,
-      Math.min(resolvedSource.line, fileLines.length),
-    );
-    let offset = 0;
-    for (let i = 0; i < targetLine - 1; i++) {
-      offset += fileLines[i].length + 1;
-    }
-    if (resolvedSource.column > 0) {
-      offset += Math.min(
-        resolvedSource.column,
-        fileLines[targetLine - 1]?.length ?? 0,
-      );
-    }
-
-    if (needsSwitch) {
-      setTimeout(() => requestJumpToPosition(offset), 100);
-    } else {
-      requestJumpToPosition(offset);
-    }
-  }, [resolvedSource, files, setActiveFile, requestJumpToPosition]);
+    if (resolvedSource)
+      void openSource(resolvedSource.file, resolvedSource.line);
+  }, [resolvedSource, openSource]);
 
   const buildPdfContext = useCallback(
     (text: string) => {
@@ -878,19 +931,62 @@ export function PdfPreview() {
             {autoCompile ? "Auto" : "Manual"}
           </button>
           <Select
-            value={compilerBackend}
-            onValueChange={(v) =>
-              setCompilerBackend(v as "tectonic" | "texlive")
-            }
+            value={projectCompiler}
+            disabled={!compilerReady || compilerSaving || isCompiling}
+            onValueChange={(value) => {
+              void saveCompiler(value);
+            }}
           >
             <SelectTrigger size="sm" className="h-7! w-auto text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="tectonic">Tectonic</SelectItem>
-              <SelectItem value="texlive">MiKTeX / TeX Live</SelectItem>
+              <SelectItem value="default">
+                App default (
+                {compilerBackend === "tectonic" ? "Tectonic" : "System LaTeX"})
+              </SelectItem>
+              <SelectItem value="tectonic">Tectonic · XeTeX</SelectItem>
+              <SelectItem value="pdflatex">
+                pdfLaTeX · MiKTeX / TeX Live
+              </SelectItem>
+              <SelectItem value="xelatex">
+                XeLaTeX · MiKTeX / TeX Live
+              </SelectItem>
+              <SelectItem value="lualatex">
+                LuaLaTeX · MiKTeX / TeX Live
+              </SelectItem>
             </SelectContent>
           </Select>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!projectRoot || isCompiling}
+            onClick={async () => {
+              try {
+                const report = await invoke<{
+                  backend: string;
+                  version: string;
+                  warnings: string[];
+                }>("compiler_report", { projectDir: projectRoot });
+                toast.info(report.backend, {
+                  description: [
+                    report.version,
+                    ...report.warnings,
+                    "Full details: .prism/build/lemlio-build-report.json",
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+                  duration: 15000,
+                });
+              } catch {
+                toast.info(
+                  "Recompile this project to create a compiler report.",
+                );
+              }
+            }}
+          >
+            Build info
+          </Button>
           {isSaving && (
             <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1">
               <LoaderIcon className="size-3.5 animate-spin text-muted-foreground" />

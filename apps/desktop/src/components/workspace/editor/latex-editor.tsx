@@ -22,8 +22,7 @@ import {
   toggleComment,
 } from "@codemirror/commands";
 import { syntaxHighlighting, syntaxTreeAvailable } from "@codemirror/language";
-import { oneDark, oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
-import { defaultHighlightStyle } from "@codemirror/language";
+import { editorThemeExtensions } from "./apple-editor-theme";
 import { useTheme } from "next-themes";
 import {
   search,
@@ -83,6 +82,7 @@ import { ProposedChangesPanel } from "@/components/codex-chat/proposed-changes-p
 import { ImagePreview } from "./image-preview";
 import { SearchPanel } from "./search-panel";
 import { ProblemsPanel, type DiagnosticItem } from "./problems-panel";
+import { jumpHighlight, jumpTo } from "./jump-highlight";
 import { PdfViewer } from "@/components/workspace/preview/pdf-viewer";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { createLogger } from "@/lib/debug/logger";
@@ -169,6 +169,7 @@ export function LatexEditor() {
   const parentRef = useRef<HTMLDivElement>(null);
 
   const { resolvedTheme } = useTheme();
+  const editorTheme = useSettingsStore((state) => state.editorTheme);
 
   const compileRef = useRef<() => void>(() => {});
   const isSearchOpenRef = useRef(false);
@@ -630,6 +631,7 @@ export function LatexEditor() {
         compileKeymap,
         lineNumbers(),
         highlightActiveLine(),
+        jumpHighlight,
         highlightActiveLineGutter(),
         history(),
         collaborationCompartment.current.of([]),
@@ -675,9 +677,10 @@ export function LatexEditor() {
             ]
           : []),
         themeCompartmentRef.current.of(
-          resolvedTheme === "dark"
-            ? [oneDark, syntaxHighlighting(oneDarkHighlightStyle)]
-            : [syntaxHighlighting(defaultHighlightStyle)],
+          editorThemeExtensions(
+            useSettingsStore.getState().editorTheme,
+            resolvedTheme === "dark",
+          ),
         ),
         search(),
         highlightSelectionMatches(),
@@ -688,7 +691,7 @@ export function LatexEditor() {
         EditorView.theme({
           "&": {
             height: "100%",
-            fontSize: "14px",
+            fontSize: "var(--editor-font-size, 13.5px)",
             color: "var(--foreground)",
             backgroundColor: "var(--background)",
             WebkitBackfaceVisibility: "hidden",
@@ -698,6 +701,11 @@ export function LatexEditor() {
             overflow: "auto",
             WebkitTransform: "translateZ(0)",
             transform: "translateZ(0)",
+          },
+          ".cm-jump-line": { animation: "jump-line 1.8s ease-out" },
+          ".cm-jump-word": {
+            borderRadius: "4px",
+            animation: "jump-word 1.8s var(--ease-spring)",
           },
           ".cm-gutters": { paddingRight: "4px" },
           ".cm-lineNumbers .cm-gutterElement": {
@@ -709,19 +717,20 @@ export function LatexEditor() {
             paddingRight: "12px",
           },
           ".cm-searchMatch": {
-            backgroundColor: "#facc15 !important",
+            backgroundColor: "#ffd60a !important",
             color: "#000 !important",
-            borderRadius: "2px",
-            boxShadow: "0 0 0 1px #eab308",
+            borderRadius: "3px",
+            boxShadow: "0 0 0 1px rgb(0 0 0 / 0.12)",
           },
           ".cm-searchMatch-selected": {
-            backgroundColor: "#f97316 !important",
+            backgroundColor: "#ff9f0a !important",
             color: "#fff !important",
-            borderRadius: "2px",
-            boxShadow: "0 0 0 2px #ea580c",
+            borderRadius: "3px",
+            boxShadow: "0 0 0 2px rgb(255 159 10 / 0.35)",
           },
           "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
-            backgroundColor: "rgba(100, 150, 255, 0.3)",
+            backgroundColor:
+              "color-mix(in srgb, var(--primary) 26%, transparent)",
           },
           ".cm-changedLine": {
             backgroundColor: "rgba(34, 197, 94, 0.08) !important",
@@ -751,20 +760,20 @@ export function LatexEditor() {
             cursor: "pointer",
             color: "white",
             margin: "0 2px",
-            borderRadius: "3px",
-            padding: "2px 8px",
+            borderRadius: "6px",
+            padding: "2px 10px",
             fontSize: "12px",
             lineHeight: "1.4",
           },
           ".cm-chunkButtons button[name=accept]": {
-            backgroundColor: "#22c55e",
+            backgroundColor: "#34c759",
           },
           ".cm-chunkButtons button[name=reject]": {
-            backgroundColor: "#ef4444",
+            backgroundColor: "#ff3b30",
           },
           ".cm-changeGutter": { width: "3px", minWidth: "3px" },
-          ".cm-changedLineGutter": { backgroundColor: "#22c55e" },
-          ".cm-deletedLineGutter": { backgroundColor: "#ef4444" },
+          ".cm-changedLineGutter": { backgroundColor: "#34c759" },
+          ".cm-deletedLineGutter": { backgroundColor: "#ff3b30" },
           ".cm-diagnostic": {
             padding: "8px 10px",
           },
@@ -825,14 +834,14 @@ export function LatexEditor() {
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const extensions =
-      resolvedTheme === "dark"
-        ? [oneDark, syntaxHighlighting(oneDarkHighlightStyle)]
-        : [syntaxHighlighting(defaultHighlightStyle)];
+    const extensions = editorThemeExtensions(
+      editorTheme,
+      resolvedTheme === "dark",
+    );
     view.dispatch({
       effects: themeCompartmentRef.current.reconfigure(extensions),
     });
-  }, [resolvedTheme]);
+  }, [resolvedTheme, editorTheme]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -973,11 +982,11 @@ export function LatexEditor() {
   useEffect(() => {
     const view = viewRef.current;
     if (!view || jumpToPosition === null) return;
-    view.dispatch({
-      selection: { anchor: jumpToPosition },
-      effects: EditorView.scrollIntoView(jumpToPosition, { y: "center" }),
-    });
-    view.focus();
+    jumpTo(
+      view,
+      jumpToPosition,
+      useDocumentStore.getState().jumpToEnd ?? undefined,
+    );
     clearJumpRequest();
   }, [jumpToPosition, clearJumpRequest]);
 

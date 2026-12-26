@@ -35,6 +35,7 @@ export function readStoredAppZoom(): number {
 async function applyAppZoom(value: number): Promise<number> {
   const zoom = clampAppZoom(value);
   await getCurrentWebview().setZoom(zoom);
+  document.documentElement.style.setProperty("--app-zoom", String(zoom));
   return zoom;
 }
 

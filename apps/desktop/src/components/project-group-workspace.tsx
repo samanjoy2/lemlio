@@ -1,5 +1,8 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import { GroupSortArea, SortableGroupMember } from "./group-sortable";
 import { GroupComposerContext } from "@/lib/group-composer-context";
+import { AGENT_LABELS } from "@/lib/agent-provider";
+import { useSettingsStore } from "@/stores/settings-store";
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -116,6 +119,7 @@ export function ProjectGroupWorkspace({ children }: { children?: ReactNode }) {
   const { projects } = useProjectCatalog();
   const root = useDocumentStore((s) => s.projectRoot);
   const streaming = useCodexChatStore((s) => s.tabs.some((t) => t.isStreaming));
+  const provider = useSettingsStore((s) => s.agentProvider);
   const compiling = useDocumentStore((s) => s.isCompiling);
   const [mode, setMode] = useState<"overview" | "edit" | "review">("overview");
   const [busy, setBusy] = useState(false),
@@ -166,7 +170,7 @@ export function ProjectGroupWorkspace({ children }: { children?: ReactNode }) {
     <footer className="shrink-0 border-t bg-muted/20 px-4 py-3">
       <div className="mx-auto max-w-6xl">
         <p className="mb-2 font-medium text-sm">
-          Ask Codex · All {group.paths.length} versions
+          Ask {AGENT_LABELS[provider]} · All {group.paths.length} versions
         </p>
         <ChatComposer
           isOpen
@@ -420,17 +424,20 @@ export function ProjectGroupWorkspace({ children }: { children?: ReactNode }) {
                   </p>
                 ) : (
                   result.files.map((file) => (
-                    <details
+                    <Disclosure
                       key={file.file_path}
+                      defaultOpen
                       className="border-b p-3 last:border-0"
-                      open
+                      titleClassName="text-sm"
+                      title={
+                        <>
+                          {file.file_path}{" "}
+                          <span className="text-muted-foreground">
+                            · {file.status}
+                          </span>
+                        </>
+                      }
                     >
-                      <summary className="cursor-pointer text-sm">
-                        {file.file_path}{" "}
-                        <span className="text-muted-foreground">
-                          · {file.status}
-                        </span>
-                      </summary>
                       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
                         <div>
                           <p className="mb-2 text-muted-foreground text-xs">
@@ -449,7 +456,7 @@ export function ProjectGroupWorkspace({ children }: { children?: ReactNode }) {
                           </pre>
                         </div>
                       </div>
-                    </details>
+                    </Disclosure>
                   ))
                 )}
               </section>
