@@ -129,7 +129,7 @@ export function CodexChatDrawer() {
         type="button"
         onClick={() => setIsOpen(true)}
         className={cn(
-          "pointer-events-auto absolute right-4 bottom-6 flex size-12 items-center justify-center rounded-full border border-border bg-background shadow-lg transition-all duration-500 ease-spring hover:scale-105 active:scale-95 hover:shadow-xl",
+          "pointer-events-auto absolute right-4 bottom-6 flex size-12 items-center justify-center rounded-full border border-border bg-background shadow-lg transition-all duration-500 ease-spring hover:scale-105 hover:shadow-xl active:scale-95",
           isOpen
             ? "pointer-events-none scale-50 opacity-0"
             : "scale-100 opacity-100",
