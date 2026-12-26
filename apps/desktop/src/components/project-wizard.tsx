@@ -1,3 +1,4 @@
+import { ExpandChevron, Reveal } from "@/components/ui/disclosure";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { mkdir, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -11,7 +12,6 @@ import {
   XIcon,
   SparklesIcon,
   UploadIcon,
-  ChevronDownIcon,
   FileTextIcon,
   MapPinIcon,
   Loader2Icon,
@@ -373,11 +373,9 @@ function ScratchForm({ onBack }: { onBack: () => void }) {
                     </span>
                   )}
                 </div>
-                <ChevronDownIcon
-                  className={`size-4 text-muted-foreground/60 transition-transform duration-200 ${refFilesOpen ? "rotate-180" : ""}`}
-                />
+                <ExpandChevron open={refFilesOpen} className="size-4" />
               </button>
-              {refFilesOpen && (
+              <Reveal open={refFilesOpen}>
                 <div className="space-y-3 px-4 pb-4">
                   {attachments.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
@@ -435,7 +433,7 @@ function ScratchForm({ onBack }: { onBack: () => void }) {
                     )}
                   </div>
                 </div>
-              )}
+              </Reveal>
             </div>
 
             {/* Project location */}
@@ -456,11 +454,9 @@ function ScratchForm({ onBack }: { onBack: () => void }) {
                     {projectName.trim()}
                   </span>
                 )}
-                <ChevronDownIcon
-                  className={`size-4 text-muted-foreground/60 transition-transform duration-200 ${locationOpen ? "rotate-180" : ""}`}
-                />
+                <ExpandChevron open={locationOpen} className="size-4" />
               </button>
-              {locationOpen && (
+              <Reveal open={locationOpen}>
                 <div className="space-y-2.5 px-4 pb-4">
                   <div className="flex gap-2">
                     <Input
@@ -485,7 +481,7 @@ function ScratchForm({ onBack }: { onBack: () => void }) {
                     </p>
                   )}
                 </div>
-              )}
+              </Reveal>
             </div>
           </div>
 

@@ -1,3 +1,4 @@
+import { ExpandChevron, Reveal } from "@/components/ui/disclosure";
 import { type FC, useCallback, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -10,8 +11,6 @@ import {
   CheckIcon,
   XIcon,
   AlertTriangleIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import "katex/dist/katex.min.css";
@@ -305,20 +304,16 @@ const CommandOutput: FC<{
           {success ? "Command completed" : `Exited with code ${exitCode}`}
         </span>
         <span className="ml-auto">
-          {expanded ? (
-            <ChevronDownIcon className="size-3.5 text-gray-500" />
-          ) : (
-            <ChevronRightIcon className="size-3.5 text-gray-500" />
-          )}
+          <ExpandChevron open={expanded} className="text-gray-500" />
         </span>
       </button>
-      {expanded && truncated && (
+      <Reveal open={Boolean(expanded && truncated)}>
         <div className="max-h-40 overflow-auto border-border/50 border-t px-3 py-2">
           <pre className="whitespace-pre-wrap font-mono text-gray-300 text-xs">
             {truncated}
           </pre>
         </div>
-      )}
+      </Reveal>
     </div>
   );
 };

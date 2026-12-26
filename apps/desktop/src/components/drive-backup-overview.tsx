@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import { backupProject } from "@/lib/collaboration/runtime";
 import { useEffect, useState } from "react";
 
@@ -231,10 +232,11 @@ export function DriveBackupOverview({
             Changes sync between your devices every five minutes while Lemlio is
             open. If both copies change, you choose which to keep.
           </p>
-          <details className="mt-2 text-xs">
-            <summary className="cursor-pointer text-muted-foreground">
-              Project revisions
-            </summary>
+          <Disclosure
+            className="mt-2 text-xs"
+            titleClassName="text-muted-foreground"
+            title="Project revisions"
+          >
             <ul className="mt-2 space-y-2">
               {rows.map((p) => (
                 <li
@@ -281,7 +283,7 @@ export function DriveBackupOverview({
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         </div>
       </div>
       <Dialog

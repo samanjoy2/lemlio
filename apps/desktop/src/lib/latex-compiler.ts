@@ -116,10 +116,13 @@ export async function synctexEdit(
   page: number,
   x: number,
   y: number,
+  /** The document on screen; without it the project's latest compile is used. */
+  mainFile?: string,
 ): Promise<SynctexResult | null> {
   try {
     const result = await invoke<SynctexResult>("synctex_edit", {
       projectDir,
+      mainFile: mainFile ?? null,
       page,
       x,
       y,

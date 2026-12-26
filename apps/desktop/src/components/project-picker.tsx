@@ -682,7 +682,9 @@ export function ProjectPicker() {
                   <XIcon size={13} />
                 </button>
               ) : (
-                <kbd>Ctrl K</kbd>
+                <kbd>
+                  {navigator.userAgent.includes("Macintosh") ? "⌘K" : "Ctrl K"}
+                </kbd>
               )}
             </label>
           </div>

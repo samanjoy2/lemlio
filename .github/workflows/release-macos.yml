@@ -39,12 +39,6 @@ jobs:
       - run: pnpm --filter @prismpro/desktop build
       - run: pnpm --filter @prismpro/desktop test
       - run: cargo test --release --lib --manifest-path apps/desktop/src-tauri/Cargo.toml
-      - name: Verify the saved Dropbox sign-in survives an update
-        shell: bash
-        run: |
-          set -euo pipefail
-          binary=$(cargo test --release --lib --no-run --message-format=json --manifest-path apps/desktop/src-tauri/Cargo.toml | jq -r 'select(.executable != null) | .executable' | tail -1)
-          bash scripts/check-macos-keychain.sh "$binary"
       - run: pnpm --filter @prismpro/desktop tauri build --bundles app,dmg
       - name: Verify bundled app and compiler
         shell: bash
@@ -65,19 +59,19 @@ jobs:
           printf '%s\n' '\documentclass{article}\usepackage{fontspec}\setmainfont{Latin Modern Sans}\begin{document}Lemlio: \textbf{bold}, \textit{italic}.\end{document}' > .tools/mac-smoke/main.tex
           "$app/Contents/MacOS/prismpro-desktop" --compile-project "$PWD/.tools/mac-smoke" main.tex --tectonic
           test -s .tools/mac-smoke/.prism/build/main.pdf
-      - name: Take a picture of the window header
-        continue-on-error: true
+      # In place of Dropbox: a saved connection and a sign-in left by an older
+      # Lemlio, which used to make macOS ask for the Keychain password.
+      - name: Verify the saved Dropbox sign-in survives an update
         shell: bash
         run: |
-          open apps/desktop/src-tauri/target/release/bundle/macos/Lemlio.app
-          sleep 25
-          screencapture -x "$RUNNER_TEMP/header.png"
-          pkill -x prismpro-desktop || true
+          set -euo pipefail
+          binary=$(cargo test --release --lib --no-run --message-format=json --manifest-path apps/desktop/src-tauri/Cargo.toml | jq -r 'select(.executable != null) | .executable' | tail -1)
+          bash scripts/check-macos-keychain.sh "$binary" apps/desktop/src-tauri/target/release/bundle/macos/Lemlio.app "$RUNNER_TEMP/header.png"
       - uses: actions/upload-artifact@v4
         with:
           name: Header-${{ matrix.arch }}
           path: ${{ runner.temp }}/header.png
-          if-no-files-found: warn
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Lemlio-macOS-${{ matrix.arch }}
@@ -98,7 +92,13 @@ jobs:
           image="$RUNNER_TEMP/Lemlio_${version}_${MAC_ARCH}.dmg"
           cp apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg "$image"
           gh release upload "$RELEASE_TAG" "$image" --repo "$GITHUB_REPOSITORY" --clobber
+      # The app looks for these names when it offers an update.
+      - name: Name the installer for this Mac
+        if: startsWith(github.ref, 'refs/tags/lemlio-v')
+        shell: bash
+        run: cp apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg "Lemlio_${GITHUB_REF_NAME#lemlio-v}_${{ matrix.arch }}.dmg"
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/lemlio-v')
         with:
-          files: apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          files: Lemlio_*_${{ matrix.arch }}.dmg
+          fail_on_unmatched_files: true

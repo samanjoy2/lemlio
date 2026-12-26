@@ -1,3 +1,4 @@
+import { ExpandChevron, Reveal } from "@/components/ui/disclosure";
 import { AppSettings } from "@/components/app-settings";
 import { ProjectTitle } from "@/components/project-title";
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
@@ -19,8 +20,6 @@ import {
   ListIcon,
   HashIcon,
   GithubIcon,
-  ChevronRightIcon,
-  ChevronDownIcon,
   FileCodeIcon,
   FileIcon,
   FileSpreadsheetIcon,
@@ -1061,11 +1060,7 @@ function FileTreeNode({
                 style={{ paddingLeft: `${depth * 16 + 4}px` }}
                 onClick={() => onToggleFolder(node.relativePath)}
               >
-                {isExpanded ? (
-                  <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                ) : (
-                  <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                )}
+                <ExpandChevron open={isExpanded} />
                 <FolderIcon className="size-4 shrink-0" />
                 <span className="truncate">{node.name}</span>
               </button>
@@ -1100,8 +1095,8 @@ function FileTreeNode({
             </ContextMenuContent>
           </ContextMenu>
         </DraggableItem>
-        {isExpanded &&
-          node.children.map((child) => (
+        <Reveal open={isExpanded}>
+          {node.children.map((child) => (
             <FileTreeNode
               key={child.relativePath}
               node={child}
@@ -1120,6 +1115,7 @@ function FileTreeNode({
               nativeDragOver={nativeDragOver}
             />
           ))}
+        </Reveal>
       </DroppableFolder>
     );
   }

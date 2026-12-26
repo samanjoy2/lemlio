@@ -65,6 +65,12 @@ import {
   type CaptureResult,
 } from "./pdf-viewer";
 import { resolveTexRoot } from "@/stores/document-store";
+import {
+  type ClickedText,
+  findInFiles,
+  locateInSource,
+  type SourceRange,
+} from "@/lib/pdf-source";
 import { createLogger } from "@/lib/debug/logger";
 
 const log = createLogger("pdf-preview");
@@ -246,47 +252,81 @@ export function PdfPreview() {
     [content, requestJumpToPosition],
   );
 
-  const handleSynctexClick = useCallback(
-    async (page: number, x: number, y: number) => {
-      if (!projectRoot) return;
-      const result = await synctexEdit(projectRoot, page, x, y);
-      if (!result) return;
-
-      const normalize = (p: string) =>
-        p.replace(/\\/g, "/").replace(/^\.\//, "");
-      const normalizedTarget = normalize(result.file);
-      const targetFile = files.find(
-        (f) => normalize(f.relativePath) === normalizedTarget,
-      );
-      if (!targetFile) return;
-
-      const state = useDocumentStore.getState();
-      const needsSwitch = state.activeFileId !== targetFile.id;
-      if (needsSwitch) {
-        setActiveFile(targetFile.id);
-      }
-
-      const fileContent = targetFile.content ?? "";
-      const fileLines = fileContent.split("\n");
-      const targetLine = Math.max(1, Math.min(result.line, fileLines.length));
-      let offset = 0;
-      for (let i = 0; i < targetLine - 1; i++) {
-        offset += fileLines[i].length + 1;
-      }
-      if (result.column > 0) {
-        offset += Math.min(
-          result.column,
-          fileLines[targetLine - 1]?.length ?? 0,
-        );
-      }
-
-      if (needsSwitch) {
-        setTimeout(() => requestJumpToPosition(offset), 100);
+  const jumpInFile = useCallback(
+    (id: string, { from, to }: SourceRange) => {
+      if (useDocumentStore.getState().activeFileId !== id) {
+        setActiveFile(id);
+        // The editor for the other file is created first.
+        setTimeout(() => requestJumpToPosition(from, to), 100);
       } else {
-        requestJumpToPosition(offset);
+        requestJumpToPosition(from, to);
       }
     },
-    [projectRoot, files, setActiveFile, requestJumpToPosition],
+    [setActiveFile, requestJumpToPosition],
+  );
+
+  /** Open a source location in the editor, at the clicked word if it is there. */
+  const openSource = useCallback(
+    async (file: string, line: number, clicked?: ClickedText) => {
+      const normalize = (path: string) =>
+        path.replace(/\\/g, "/").replace(/^\.\//, "");
+      const wanted = normalize(file);
+      const target =
+        files.find((f) => normalize(f.relativePath) === wanted) ??
+        files.find(
+          (f) =>
+            normalize(f.relativePath).toLowerCase() === wanted.toLowerCase(),
+        );
+      if (!target) {
+        const found = clicked && findInFiles(files, clicked);
+        if (!found) return false;
+        jumpInFile(found.id, found.range);
+        return true;
+      }
+      const store = useDocumentStore.getState();
+      if (target.content === undefined) await store.loadFileContent(target.id);
+      const content =
+        useDocumentStore.getState().files.find((f) => f.id === target.id)
+          ?.content ?? "";
+      const range = locateInSource(content, line, clicked);
+      const reference =
+        clicked && !range.matched
+          ? findInFiles(
+              files.filter((f) => f.relativePath.endsWith(".bib")),
+              clicked,
+            )
+          : null;
+      if (reference) jumpInFile(reference.id, reference.range);
+      else jumpInFile(target.id, range);
+      return true;
+    },
+    [files, jumpInFile],
+  );
+
+  const currentRootPath = files.find(
+    (f) => f.id === currentRootFileId,
+  )?.relativePath;
+
+  const handleSynctexClick = useCallback(
+    async (page: number, x: number, y: number, clicked: ClickedText) => {
+      if (!projectRoot) return;
+      const result = await synctexEdit(
+        projectRoot,
+        page,
+        x,
+        y,
+        currentRootPath,
+      );
+      if (result && (await openSource(result.file, result.line, clicked)))
+        return;
+      toast.info(
+        result
+          ? `This text comes from ${result.file}, which is not one of the project's files.`
+          : "Recompile once to link this PDF to its source.",
+        { id: "pdf-source" },
+      );
+    },
+    [projectRoot, currentRootPath, openSource],
   );
 
   // Resolved source location from synctex
@@ -310,6 +350,7 @@ export function PdfPreview() {
       pdfSelection.pageNumber,
       pdfSelection.pdfX,
       pdfSelection.pdfY,
+      currentRootPath,
     )
       .then((result) => {
         if (cancelled || !result) return;
@@ -319,7 +360,7 @@ export function PdfPreview() {
     return () => {
       cancelled = true;
     };
-  }, [pdfSelection, projectRoot]);
+  }, [pdfSelection, projectRoot, currentRootPath]);
 
   const pdfContextLabel = resolvedSource
     ? `~@${resolvedSource.file}:${resolvedSource.line}`
@@ -328,41 +369,9 @@ export function PdfPreview() {
       : "";
 
   const navigateToSource = useCallback(() => {
-    if (!resolvedSource) return;
-    const normalize = (p: string) => p.replace(/\\/g, "/").replace(/^\.\//, "");
-    const normalizedTarget = normalize(resolvedSource.file);
-    const targetFile = files.find(
-      (f) => normalize(f.relativePath) === normalizedTarget,
-    );
-    if (!targetFile) return;
-
-    const state = useDocumentStore.getState();
-    const needsSwitch = state.activeFileId !== targetFile.id;
-    if (needsSwitch) setActiveFile(targetFile.id);
-
-    const fileContent = targetFile.content ?? "";
-    const fileLines = fileContent.split("\n");
-    const targetLine = Math.max(
-      1,
-      Math.min(resolvedSource.line, fileLines.length),
-    );
-    let offset = 0;
-    for (let i = 0; i < targetLine - 1; i++) {
-      offset += fileLines[i].length + 1;
-    }
-    if (resolvedSource.column > 0) {
-      offset += Math.min(
-        resolvedSource.column,
-        fileLines[targetLine - 1]?.length ?? 0,
-      );
-    }
-
-    if (needsSwitch) {
-      setTimeout(() => requestJumpToPosition(offset), 100);
-    } else {
-      requestJumpToPosition(offset);
-    }
-  }, [resolvedSource, files, setActiveFile, requestJumpToPosition]);
+    if (resolvedSource)
+      void openSource(resolvedSource.file, resolvedSource.line);
+  }, [resolvedSource, openSource]);
 
   const buildPdfContext = useCallback(
     (text: string) => {

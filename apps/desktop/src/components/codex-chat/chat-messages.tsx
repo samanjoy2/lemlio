@@ -178,7 +178,7 @@ const UserMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
     errors: { message: string; location?: string }[],
     prompt: string,
   ) => (
-    <div className="flex w-full flex-col items-end py-1.5">
+    <div className="arrive-message flex w-full flex-col items-end py-1.5">
       <div className="max-w-[85%] rounded-[20px] rounded-br-md bg-muted px-3.5 py-2.5 text-foreground text-sm">
         <div className="mb-2 rounded-lg border border-red-500/20 bg-red-500/10 px-2.5 py-2">
           <div className="mb-1.5 font-medium text-red-400 text-xs">{title}</div>
@@ -242,7 +242,7 @@ const UserMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
   }
 
   return (
-    <div className="flex w-full flex-col items-end py-1.5">
+    <div className="arrive-message flex w-full flex-col items-end py-1.5">
       <div className="max-w-[85%] rounded-[20px] rounded-br-md bg-primary px-3.5 py-2 text-primary-foreground text-sm shadow-sm [&_a]:text-primary-foreground [&_a]:underline [&_code]:bg-white/20 [&_code]:text-primary-foreground">
         {contextLabel && (
           <span className="mb-1 inline-flex items-center rounded-md bg-white/20 px-1.5 py-0.5 font-mono text-primary-foreground/90 text-xs">
@@ -278,7 +278,7 @@ const AssistantMessage: FC<{
   if (!hasRenderableContent) return null;
 
   return (
-    <div className="w-full py-1.5">
+    <div className="arrive-message w-full py-1.5">
       <div className="px-1 text-foreground text-sm leading-relaxed">
         {content.map((block, idx) => {
           if (block.type === "thinking" && block.thinking) {
@@ -319,7 +319,7 @@ const ResultMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
   if (!resultText) return null;
 
   return (
-    <div className="w-full py-1.5">
+    <div className="arrive-message w-full py-1.5">
       <div className="px-1 text-foreground text-sm leading-relaxed">
         {isError ? (
           <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive text-sm">

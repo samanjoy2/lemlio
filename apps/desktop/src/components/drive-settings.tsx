@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import { backupProject } from "@/lib/collaboration/runtime";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -321,13 +322,13 @@ export function DriveSettings() {
           onTest={connectDropbox}
         />
       )}
-      <details
+      <Disclosure
+        key={status?.provider === "folder" ? "folder" : "other"}
+        defaultOpen={status?.provider === "folder"}
         className="rounded-lg border p-4"
-        open={status?.provider === "folder"}
+        titleClassName="font-medium"
+        title="Advanced: use a synced folder instead"
       >
-        <summary className="cursor-pointer font-medium">
-          Advanced: use a synced folder instead
-        </summary>
         <div className="mt-3 space-y-3">
           <p className="text-muted-foreground text-xs">
             Works offline and needs no sign-in. Lemlio writes a Lemlio Backups
@@ -371,7 +372,7 @@ export function DriveSettings() {
             )}
           </div>
         </div>
-      </details>
+      </Disclosure>
       <div className="flex flex-wrap gap-2">
         <Button
           disabled={

@@ -1,9 +1,8 @@
+import { ExpandChevron, Reveal } from "@/components/ui/disclosure";
 import { type FC, useState } from "react";
 import {
   BotIcon,
   CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   CircleIcon,
   ClockIcon,
   FileEditIcon,
@@ -117,14 +116,11 @@ const EditWidget: FC<{ input: any; result?: ContentBlock }> = ({
             {input?.file_path}
           </code>
         </span>
-        {(input?.old_string || input?.edits) &&
-          (expanded ? (
-            <ChevronDownIcon className="ml-auto size-3.5 text-muted-foreground" />
-          ) : (
-            <ChevronRightIcon className="ml-auto size-3.5 text-muted-foreground" />
-          ))}
+        {(input?.old_string || input?.edits) && (
+          <ExpandChevron open={expanded} className="ml-auto" />
+        )}
       </button>
-      {expanded && input?.old_string && (
+      <Reveal open={Boolean(expanded && input?.old_string)}>
         <div className="border-border border-t px-3 py-2 font-mono text-xs">
           <div className="mb-1 text-red-500">
             - {truncate(input.old_string, 200)}
@@ -133,7 +129,7 @@ const EditWidget: FC<{ input: any; result?: ContentBlock }> = ({
             + {truncate(input.new_string, 200)}
           </div>
         </div>
-      )}
+      </Reveal>
     </div>
   );
 };
@@ -181,20 +177,15 @@ const BashWidget: FC<{ input: any; result?: ContentBlock }> = ({
         <code className="min-w-0 truncate text-green-300 text-xs">
           $ {truncate(command, 80)}
         </code>
-        {result &&
-          (expanded ? (
-            <ChevronDownIcon className="ml-auto size-3.5 text-muted-foreground" />
-          ) : (
-            <ChevronRightIcon className="ml-auto size-3.5 text-muted-foreground" />
-          ))}
+        {result && <ExpandChevron open={expanded} className="ml-auto" />}
       </button>
-      {expanded && resultContent && (
+      <Reveal open={Boolean(expanded && resultContent)}>
         <div className="max-h-40 overflow-auto border-border/50 border-t px-3 py-2">
           <pre className="whitespace-pre-wrap font-mono text-gray-300 text-xs">
             {truncate(resultContent, 2000)}
           </pre>
         </div>
-      )}
+      </Reveal>
     </div>
   );
 };
@@ -393,13 +384,9 @@ const TodoWriteWidget: FC<{ input: any; result?: ContentBlock }> = ({
         <span className="text-muted-foreground">
           Todos ({completedCount}/{todos.length})
         </span>
-        {expanded ? (
-          <ChevronDownIcon className="ml-auto size-3.5 text-muted-foreground" />
-        ) : (
-          <ChevronRightIcon className="ml-auto size-3.5 text-muted-foreground" />
-        )}
+        <ExpandChevron open={expanded} className="ml-auto" />
       </button>
-      {expanded && todos.length > 0 && (
+      <Reveal open={Boolean(expanded && todos.length > 0)}>
         <div className="space-y-0.5 border-border border-t px-3 py-2">
           {todos.map((todo, idx) => (
             <div
@@ -425,7 +412,7 @@ const TodoWriteWidget: FC<{ input: any; result?: ContentBlock }> = ({
             </div>
           ))}
         </div>
-      )}
+      </Reveal>
     </div>
   );
 };
@@ -451,19 +438,15 @@ const GenericWidget: FC<{
         <span className="text-muted-foreground">
           {result ? "Ran" : "Running"} <code className="text-xs">{name}</code>
         </span>
-        {expanded ? (
-          <ChevronDownIcon className="ml-auto size-3.5 text-muted-foreground" />
-        ) : (
-          <ChevronRightIcon className="ml-auto size-3.5 text-muted-foreground" />
-        )}
+        <ExpandChevron open={expanded} className="ml-auto" />
       </button>
-      {expanded && input && (
+      <Reveal open={Boolean(expanded && input)}>
         <div className="max-h-32 overflow-auto border-border border-t px-3 py-2">
           <pre className="whitespace-pre-wrap font-mono text-muted-foreground text-xs">
             {JSON.stringify(input, null, 2)}
           </pre>
         </div>
-      )}
+      </Reveal>
     </div>
   );
 };
@@ -492,17 +475,15 @@ export const ThinkingWidget: FC<{ thinking: string; signature?: string }> = ({
             Reasoning summary
           </span>
         </div>
-        <ChevronRightIcon
-          className={`size-4 text-muted-foreground transition-transform ${expanded ? "rotate-90" : ""}`}
-        />
+        <ExpandChevron open={expanded} className="size-4" />
       </button>
-      {expanded && (
+      <Reveal open={expanded}>
         <div className="border-muted-foreground/20 border-t px-3 pt-2 pb-3">
           <pre className="whitespace-pre-wrap rounded-lg bg-muted-foreground/5 p-3 font-mono text-muted-foreground text-xs italic">
             {trimmed}
           </pre>
         </div>
-      )}
+      </Reveal>
     </div>
   );
 };

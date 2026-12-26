@@ -41,6 +41,12 @@ async function mount() {
     },
   };
 }
+const expandRevisions = (element: HTMLElement) =>
+  act(async () =>
+    [...element.querySelectorAll("button")]
+      .find((b) => b.textContent === "Project revisions")!
+      .click(),
+  );
 it("only claims all projects are backed up when every PC version is confirmed", async () => {
   const ui = await mount();
   try {
@@ -73,6 +79,7 @@ it("keeping the Drive version pauses uploads and never changes the PC document",
       error: 'DRIVE_CONFLICT:{"name":"Paper.zip","remoteHash":"remote-edit"}',
     });
     await ui.render();
+    await expandRevisions(ui.element);
     await act(async () =>
       [...ui.element.querySelectorAll("button")]
         .find((b) => b.textContent === "Review")!
@@ -100,6 +107,7 @@ it("replacing a conflict requires the specific reviewed remote checksum", async 
       error: 'DRIVE_CONFLICT:{"name":"Paper.zip","remoteHash":"reviewed-edit"}',
     });
     await ui.render();
+    await expandRevisions(ui.element);
     await act(async () =>
       [...ui.element.querySelectorAll("button")]
         .find((b) => b.textContent === "Review")!
@@ -141,6 +149,7 @@ it("choosing the backup version replaces the same project in place, never a new 
       error: 'DRIVE_CONFLICT:{"name":"Paper.zip","remoteHash":"reviewed-edit"}',
     });
     await ui.render();
+    await expandRevisions(ui.element);
     await act(async () =>
       [...ui.element.querySelectorAll("button")]
         .find((b) => b.textContent === "Review")!

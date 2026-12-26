@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openLink } from "@tauri-apps/plugin-shell";
@@ -72,16 +73,17 @@ export function DropboxSetupGuide({
 
   const permissions = status.permissions ?? [];
   return (
-    <details
-      className="rounded-lg border p-4"
+    <Disclosure
       open={open}
-      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
-    >
-      <summary className="cursor-pointer font-medium">
-        {status.builtInAppKey
+      onOpenChange={setOpen}
+      className="rounded-lg border p-4"
+      titleClassName="font-medium"
+      title={
+        status.builtInAppKey
           ? "Use my own Dropbox app instead"
-          : "Advanced: use my own Dropbox app"}
-      </summary>
+          : "Advanced: use my own Dropbox app"
+      }
+    >
       <div className="mt-3 space-y-4 text-sm">
         {status.builtInAppKey ? (
           <p className="text-muted-foreground text-xs">
@@ -236,6 +238,6 @@ export function DropboxSetupGuide({
           approval within two weeks.
         </p>
       </div>
-    </details>
+    </Disclosure>
   );
 }

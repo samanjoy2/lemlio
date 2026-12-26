@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/samanjoy2/lemlio/releases/tag/lemlio-v1.4.0"><img alt="Release 1.4.0" src="https://img.shields.io/badge/release-1.4.0-5fb7a5?style=flat-square" /></a>
+  <a href="https://github.com/samanjoy2/lemlio/releases/tag/lemlio-v1.7.0"><img alt="Release 1.7.0" src="https://img.shields.io/badge/release-1.7.0-5fb7a5?style=flat-square" /></a>
   <a href="https://github.com/samanjoy2/lemlio/releases/latest"><img alt="Download Windows x64 installer" src="https://img.shields.io/badge/download-Windows_x64-5fb7a5?style=flat-square&amp;logo=windows" /></a>
   <a href="https://github.com/samanjoy2/lemlio/releases/latest"><img alt="Download macOS Apple Silicon and Intel" src="https://img.shields.io/badge/download-macOS-5fb7a5?style=flat-square&amp;logo=apple" /></a>
   <img alt="Built with Tauri and React" src="https://img.shields.io/badge/Tauri-React-273e43?style=flat-square&amp;logo=tauri" />
@@ -50,26 +50,20 @@ Lemlio brings your LaTeX projects into a searchable library with PDF covers, an 
 
 ## Download and install
 
-Lemlio **1.4.0** includes a **Windows x64 installer** and **macOS disk images for Apple Silicon and Intel**.
+Lemlio **1.7.0** includes a **Windows x64 installer** and **macOS disk images for Apple Silicon and Intel**.
 
 1. Open the [latest GitHub release](https://github.com/samanjoy2/lemlio/releases/latest).
-2. Under **Assets**, download `Lemlio_1.4.0_x64-setup.exe`. GitHub's source-code ZIP is for development.
+2. Under **Assets**, download `Lemlio_1.7.0_x64-setup.exe`. GitHub's source-code ZIP is for development.
 3. Close an older running copy of Lemlio or PrismPro, then run the installer.
 4. Open Lemlio and create a project, open a folder, or select **Import ZIP**.
 
 On macOS, choose the **AppleSilicon** image for an M-series Mac or **Intel** for an Intel Mac. Open the DMG and drag Lemlio into Applications. Tectonic and Latin Modern fonts are included; Homebrew is not required. The Mac app is ad hoc signed and is **not Apple notarized**. macOS may require approval in **System Settings → Privacy & Security** after an initial launch attempt.
 
-The release also includes `Lemlio-1.4.0-SHA256SUMS.txt`. To compare your download with its published checksum:
-
-```powershell
-Get-FileHash .\Lemlio_1.4.0_x64-setup.exe -Algorithm SHA256
-```
-
 The installer is currently unsigned, so Windows may identify its publisher as unknown. Releases and installers are available publicly on GitHub.
 
 ### Updating
 
-Close Lemlio and run the newer Windows setup. The installer detects the existing installation; choose to continue without uninstalling to update in place. On macOS, replace the older copy in Applications. Projects, saved settings, and your backup folder setting are retained. **Settings → About → Check for updates** shows the installed and latest versions, then offers the correct installer for your computer. Downloads open in the browser; run the installer or replace the Mac app after closing Lemlio. Earlier versions can use their **Download latest update** link.
+Close Lemlio and run the newer Windows setup. The installer detects the existing installation; choose to continue without uninstalling to update in place. On macOS, replace the older copy in Applications. Projects, saved settings, and your backup folder setting are retained. Lemlio asks GitHub for the latest release shortly after it starts and every six hours, and shows a small card when there is one; no project or account data is sent. **Settings → About → Check for updates** shows the installed and latest versions, then offers the correct installer for your computer. Downloads open in the browser; run the installer or replace the Mac app after closing Lemlio. Earlier versions can use their **Download latest update** link.
 
 ### First launch
 
@@ -114,7 +108,7 @@ The tree marks the compile target **MAIN**, colors LaTeX files teal and bibliogr
 
 ![Dark editor with highlighted main document, bibliography, compile-file selector, and Drive backup age](assets/screenshots/editor-dark.png)
 
-The PDF reader supports selectable text and links, **Find in PDF** (Ctrl/Cmd+F), match navigation, page thumbnails, page jumping, zoom, and fit-to-width/height. **Open PDF in system reader** gives access to native printing. Double-click selects words; Ctrl/Cmd-click text or Alt-double-click the page navigates to source. Controls wrap as the panel narrows, and recompiling keeps the last PDF clear. Scanned image-only PDFs need OCR before their text can be searched or selected.
+The PDF reader supports selectable text and links, **Find in PDF** (Ctrl/Cmd+F), match navigation, page thumbnails, page jumping, zoom, and fit-to-width/height. **Open PDF in system reader** gives access to native printing. Double-click any text to jump to it in the source. Controls wrap as the panel narrows, and recompiling keeps the last PDF clear. Scanned image-only PDFs need OCR before their text can be searched or selected.
 
 The file tree identifies the main document and bibliography; the PDF stays visible while you browse related files. The header keeps project navigation, folder access, settings, and window controls together.
 

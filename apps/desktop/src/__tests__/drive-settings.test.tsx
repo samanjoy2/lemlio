@@ -146,6 +146,8 @@ it("keeps the synced folder as an advanced option", async () => {
     expect(ui.element.textContent).toContain(
       "Advanced: use a synced folder instead",
     );
+    expect(button(ui.element, "Use my Dropbox folder")).toBeUndefined();
+    await act(async () => button(ui.element, "use a synced folder")!.click());
     await act(async () => button(ui.element, "Use my Dropbox folder")!.click());
     expect(invoke).toHaveBeenCalledWith("drive_set_folder", {
       folderPath: "C:/Users/Sam/Dropbox",
@@ -155,10 +157,15 @@ it("keeps the synced folder as an advanced option", async () => {
   }
 });
 
-const guide = (element: HTMLElement) =>
-  [...element.querySelectorAll("details")].find((d) =>
-    d.textContent?.includes("Open Dropbox App Console"),
-  ) as HTMLDetailsElement;
+/** The setup guide: its expanding title button and the section around it. */
+const guide = (element: HTMLElement) => {
+  const title = button(element, "my own Dropbox app")!;
+  return {
+    section: title.parentElement!,
+    isOpen: () => title.getAttribute("aria-expanded") === "true",
+    toggle: () => act(async () => title.click()),
+  };
+};
 const type = (input: HTMLInputElement, value: string) => {
   const setter = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
@@ -175,8 +182,8 @@ it("shows the setup guide open, with the exact redirect URIs, while no app key e
     builtInAppKey: false,
   });
   try {
-    const details = guide(ui.element);
-    expect(details.open).toBe(true);
+    const { section: details, isOpen } = guide(ui.element);
+    expect(isOpen()).toBe(true);
     expect(details.textContent).toContain("Advanced: use my own Dropbox app");
     expect(details.textContent).toContain("Scoped access");
     expect(details.textContent).toContain("Allow public clients");
@@ -199,9 +206,13 @@ it("shows the setup guide open, with the exact redirect URIs, while no app key e
 it("hides the guide behind a plain disclosure when the build includes a Dropbox app", async () => {
   const ui = await mount({});
   try {
-    const details = guide(ui.element);
-    expect(details.open).toBe(false);
+    const { section: details, isOpen, toggle } = guide(ui.element);
+    expect(isOpen()).toBe(false);
     expect(details.textContent).toContain("Use my own Dropbox app instead");
+    expect(details.textContent).not.toContain("Open Dropbox App Console");
+    await toggle();
+    expect(isOpen()).toBe(true);
+    expect(details.textContent).toContain("Open Dropbox App Console");
     expect(details.textContent).toContain("Most people do not need this");
   } finally {
     await ui.close();
@@ -240,7 +251,8 @@ it("saves only a valid trimmed app key and never sends a secret-looking value", 
 it("lets the user replace, remove and test their own app key", async () => {
   const ui = await mount({ builtInAppKey: false, ownAppKey: true });
   try {
-    const details = guide(ui.element);
+    const { section: details, isOpen, toggle } = guide(ui.element);
+    if (!isOpen()) await toggle();
     expect(details.textContent).toContain("Advanced: use my own Dropbox app");
     expect(button(details, "Replace key")).toBeDefined();
     await act(async () => button(details, "Remove key")!.click());

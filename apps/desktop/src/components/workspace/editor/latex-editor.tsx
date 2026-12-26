@@ -82,6 +82,7 @@ import { ProposedChangesPanel } from "@/components/codex-chat/proposed-changes-p
 import { ImagePreview } from "./image-preview";
 import { SearchPanel } from "./search-panel";
 import { ProblemsPanel, type DiagnosticItem } from "./problems-panel";
+import { jumpHighlight, jumpTo } from "./jump-highlight";
 import { PdfViewer } from "@/components/workspace/preview/pdf-viewer";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { createLogger } from "@/lib/debug/logger";
@@ -630,6 +631,7 @@ export function LatexEditor() {
         compileKeymap,
         lineNumbers(),
         highlightActiveLine(),
+        jumpHighlight,
         highlightActiveLineGutter(),
         history(),
         collaborationCompartment.current.of([]),
@@ -699,6 +701,11 @@ export function LatexEditor() {
             overflow: "auto",
             WebkitTransform: "translateZ(0)",
             transform: "translateZ(0)",
+          },
+          ".cm-jump-line": { animation: "jump-line 1.8s ease-out" },
+          ".cm-jump-word": {
+            borderRadius: "4px",
+            animation: "jump-word 1.8s var(--ease-spring)",
           },
           ".cm-gutters": { paddingRight: "4px" },
           ".cm-lineNumbers .cm-gutterElement": {
@@ -975,11 +982,11 @@ export function LatexEditor() {
   useEffect(() => {
     const view = viewRef.current;
     if (!view || jumpToPosition === null) return;
-    view.dispatch({
-      selection: { anchor: jumpToPosition },
-      effects: EditorView.scrollIntoView(jumpToPosition, { y: "center" }),
-    });
-    view.focus();
+    jumpTo(
+      view,
+      jumpToPosition,
+      useDocumentStore.getState().jumpToEnd ?? undefined,
+    );
     clearJumpRequest();
   }, [jumpToPosition, clearJumpRequest]);
 

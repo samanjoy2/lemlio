@@ -449,10 +449,17 @@ fn synctex_project_file(build_root: &Path, work_dir: &Path, file: &str) -> Strin
             _ => normalized.push(component.as_os_str()),
         }
     }
-    normalized
-        .strip_prefix(build_root)
-        .map(|path| path.to_string_lossy().replace('\\', "/"))
-        .unwrap_or(file)
+    if let Ok(path) = normalized.strip_prefix(build_root) {
+        return path.to_string_lossy().replace('\\', "/");
+    }
+    // The compiler may name the same folder differently: `/private/var` for
+    // `/var` on macOS, or another letter case on Windows.
+    if let (Ok(source), Ok(root)) = (normalized.canonicalize(), build_root.canonicalize()) {
+        if let Ok(path) = source.strip_prefix(&root) {
+            return path.to_string_lossy().replace('\\', "/");
+        }
+    }
+    file
 }
 
 // --- Thread priority ---
@@ -896,14 +903,19 @@ struct SynctexNode {
     line: u32,
     h: f64, // PDF points
     v: f64, // PDF points
+    height: f64,
+    depth: f64,
 }
 
 /// Parse synctex data and find the source location closest to (target_x, target_y) on target_page.
+/// Only locations in inputs accepted by `is_source` count: packages and classes
+/// also leave records, and nobody can open those from the editor.
 fn parse_synctex_data(
     data: &str,
     target_page: u32,
     target_x: f64,
     target_y: f64,
+    is_source: impl Fn(&str) -> bool,
 ) -> Option<(String, u32, u32)> {
     let mut inputs: HashMap<u32, String> = HashMap::new();
     let mut magnification: f64 = 1000.0;
@@ -913,7 +925,23 @@ fn parse_synctex_data(
 
     let mut in_content = false;
     let mut on_target_page = false;
-    let mut nodes: Vec<SynctexNode> = Vec::new();
+    // The boxes around the current record: the top and bottom of a line of text
+    // (a horizontal box), or nothing for a vertical box.
+    let mut boxes: Vec<Option<(f64, f64)>> = Vec::new();
+    // The best match so far, among the records inside boxes and among the boxes
+    // themselves. A box carries the line where its paragraph ends, so boxes are
+    // used only for a page without anything better.
+    let mut best_inside: Option<(f64, u32, u32)> = None;
+    let mut best_box: Option<(f64, u32, u32)> = None;
+    let consider = |best: &mut Option<(f64, u32, u32)>, node: &SynctexNode, line: (f64, f64)| {
+        let dx = node.h - target_x;
+        // Being on the right line of text matters more than being near its records.
+        let dy = 20.0 * (line.0 - target_y).max(target_y - line.1).max(0.0);
+        let distance = dx * dx + dy * dy;
+        if best.is_none_or(|(nearest, _, _)| distance < nearest) {
+            *best = Some((distance, node.tag, node.line));
+        }
+    };
 
     for raw_line in data.lines() {
         let line = raw_line.trim();
@@ -925,7 +953,10 @@ fn parse_synctex_data(
             if let Some(rest) = line.strip_prefix("Input:") {
                 if let Some(colon_pos) = rest.find(':') {
                     if let Ok(tag) = rest[..colon_pos].parse::<u32>() {
-                        inputs.insert(tag, rest[colon_pos + 1..].to_string());
+                        let name = rest[colon_pos + 1..].trim();
+                        if !name.is_empty() && is_source(name) {
+                            inputs.insert(tag, name.to_string());
+                        }
                     }
                 }
             } else if let Some(rest) = line.strip_prefix("Magnification:") {
@@ -946,55 +977,71 @@ fn parse_synctex_data(
         if line.starts_with("Postamble:") {
             break;
         }
+        // LuaTeX and recent pdfTeX open some inputs after the page content has begun.
+        if let Some((tag, name)) = line
+            .strip_prefix("Input:")
+            .and_then(|rest| rest.split_once(':'))
+        {
+            if let Ok(tag) = tag.parse::<u32>() {
+                if !name.trim().is_empty() && is_source(name.trim()) {
+                    inputs.insert(tag, name.trim().to_string());
+                }
+            }
+            continue;
+        }
 
-        let first_byte = match line.as_bytes().first() {
-            Some(b) => *b,
-            None => continue,
+        let Some(kind) = line.as_bytes().first().copied() else {
+            continue;
         };
-        match first_byte {
-            b'{' => {
-                let page: u32 = line.get(1..).and_then(|s| s.parse().ok()).unwrap_or(0);
-                on_target_page = page == target_page;
+        if kind == b'{' {
+            let page: u32 = line.get(1..).and_then(|s| s.parse().ok()).unwrap_or(0);
+            on_target_page = page == target_page;
+            boxes.clear();
+            continue;
+        }
+        if kind == b'}' {
+            on_target_page = false;
+            continue;
+        }
+        if !on_target_page {
+            continue;
+        }
+        match kind {
+            b']' | b')' => {
+                boxes.pop();
             }
-            b'}' => {
-                on_target_page = false;
-            }
-            // Box/node records: [, (, h, v, k, x, g, $
-            b'[' | b'(' | b'h' | b'v' | b'k' | b'x' | b'g' | b'$' if on_target_page => {
+            // Box/node records: [, (, h, v, k, x, g, r, $
+            b'[' | b'(' | b'h' | b'v' | b'k' | b'x' | b'g' | b'r' | b'$' => {
                 // Convert synctex internal units to PDF points (bp)
                 // 1 TeX pt = 65536 sp; 1 inch = 72.27 TeX pt = 72 PDF bp
                 let factor = unit * magnification / (1000.0 * 65536.0) * 72.0 / 72.27;
-                if let Some(node) = line
+                let node = line
                     .get(1..)
-                    .and_then(|s| parse_synctex_node(s, factor, x_offset, y_offset))
-                {
-                    nodes.push(node);
+                    .and_then(|s| parse_synctex_node(s, factor, x_offset, y_offset));
+                let extent = node
+                    .as_ref()
+                    .map(|node| (node.v - node.height, node.v + node.depth));
+                if let Some(node) = node.filter(|node| inputs.contains_key(&node.tag)) {
+                    let own = extent.unwrap_or((node.v, node.v));
+                    if matches!(kind, b'[' | b'(') {
+                        consider(&mut best_box, &node, own);
+                    } else {
+                        let line = boxes.last().copied().flatten().unwrap_or(own);
+                        consider(&mut best_inside, &node, line);
+                    }
+                }
+                match kind {
+                    b'(' => boxes.push(extent),
+                    b'[' => boxes.push(None),
+                    _ => {}
                 }
             }
             _ => {}
         }
     }
 
-    if nodes.is_empty() {
-        return None;
-    }
-
-    // Find closest node to (target_x, target_y)
-    let mut best_idx = 0;
-    let mut best_dist = f64::MAX;
-    for (i, node) in nodes.iter().enumerate() {
-        let dx = node.h - target_x;
-        let dy = node.v - target_y;
-        let dist = dx * dx + dy * dy;
-        if dist < best_dist {
-            best_dist = dist;
-            best_idx = i;
-        }
-    }
-
-    let best = nodes.get(best_idx)?;
-    let filename = inputs.get(&best.tag)?.clone();
-    Some((filename, best.line, 0))
+    let (_, tag, line) = best_inside.or(best_box)?;
+    Some((inputs.get(&tag)?.clone(), line, 0))
 }
 
 /// Parse a synctex node record (after stripping the type character).
@@ -1026,7 +1073,24 @@ fn parse_synctex_node(s: &str, factor: f64, x_offset: f64, y_offset: f64) -> Opt
     let h = h_raw as f64 * factor + x_offset;
     let v = v_raw as f64 * factor + y_offset;
 
-    Some(SynctexNode { tag, line, h, v })
+    // Width, height and depth, when the record has them.
+    let size: Vec<f64> = colon_parts
+        .get(2)
+        .map(|part| {
+            part.split(',')
+                .map(|value| value.parse::<i64>().unwrap_or(0) as f64 * factor)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(SynctexNode {
+        tag,
+        line,
+        h,
+        v,
+        height: size.get(1).copied().unwrap_or(0.0).max(0.0),
+        depth: size.get(2).copied().unwrap_or(0.0).max(0.0),
+    })
 }
 
 // --- Tauri Commands ---
@@ -1476,57 +1540,86 @@ fn save_project_pdf(destination: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// The source location behind a point of the compiled PDF. `main_file` names the
+/// document on screen, so this also works for a PDF compiled before Lemlio was
+/// restarted; without it the project's latest compile of this run is used.
 #[tauri::command]
 pub async fn synctex_edit(
     state: tauri::State<'_, LatexCompilerState>,
     project_dir: String,
+    main_file: Option<String>,
     page: u32,
     x: f64,
     y: f64,
 ) -> Result<SynctexResult, String> {
-    let builds = state.last_builds.lock().await;
-    let build = builds
-        .get(&project_dir)
-        .ok_or("No build found for this project")?;
+    let (build_root, work_dir, name) = match main_file {
+        Some(main_file) => {
+            let build_root = persistent_build_dir(&project_dir);
+            let (work_dir, file) = compilation_directory(&build_root, &main_file)?;
+            let name = Path::new(&file)
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .ok_or("Invalid main TeX filename")?
+                .to_string();
+            (build_root, work_dir, name)
+        }
+        None => {
+            let builds = state.last_builds.lock().await;
+            let build = builds
+                .get(&project_dir)
+                .ok_or("No build found for this project")?;
+            (
+                build.build_root.clone(),
+                build.work_dir.clone(),
+                build.main_file_name.clone(),
+            )
+        }
+    };
+    locate_source(build_root, work_dir, name, page, x, y).await
+}
 
-    let synctex_gz = build
-        .work_dir
-        .join(format!("{}.synctex.gz", build.main_file_name));
-    let synctex_plain = build
-        .work_dir
-        .join(format!("{}.synctex", build.main_file_name));
-
-    let work_dir = build.work_dir.clone();
-    let build_root = build.build_root.clone();
-    drop(builds); // Release lock before I/O
+async fn locate_source(
+    build_root: PathBuf,
+    work_dir: PathBuf,
+    name: String,
+    page: u32,
+    x: f64,
+    y: f64,
+) -> Result<SynctexResult, String> {
+    let synctex_gz = work_dir.join(format!("{name}.synctex.gz"));
+    let synctex_plain = work_dir.join(format!("{name}.synctex"));
 
     // Read, decompress, and parse synctex data (blocking I/O + CPU work → offload)
-    let (file, line, column) = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let synctex_data = if synctex_gz.exists() {
             let compressed = std::fs::read(&synctex_gz)
                 .map_err(|e| format!("Failed to read synctex.gz: {}", e))?;
             let mut decoder = flate2::read::GzDecoder::new(&compressed[..]);
-            let mut data = String::new();
+            // File names may be in the system's own encoding.
+            let mut data = Vec::new();
             decoder
-                .read_to_string(&mut data)
+                .read_to_end(&mut data)
                 .map_err(|e| format!("Failed to decompress synctex: {}", e))?;
-            Ok::<_, String>(data)
+            Ok::<_, String>(String::from_utf8_lossy(&data).into_owned())
         } else if synctex_plain.exists() {
-            std::fs::read_to_string(&synctex_plain)
+            std::fs::read(&synctex_plain)
+                .map(|data| String::from_utf8_lossy(&data).into_owned())
                 .map_err(|e| format!("Failed to read synctex: {}", e))
         } else {
             Err("No synctex data found. Recompile with synctex enabled.".to_string())
         }?;
 
-        parse_synctex_data(&synctex_data, page, x, y)
-            .ok_or_else(|| "Could not resolve source location".to_string())
+        let in_project = |file: &str| {
+            let file = synctex_project_file(&build_root, &work_dir, file);
+            !Path::new(&file).is_absolute() && !file.starts_with('/') && !file.starts_with("../")
+        };
+        let (file, line, column) = parse_synctex_data(&synctex_data, page, x, y, in_project)
+            .ok_or("Could not resolve source location")?;
+        let file = synctex_project_file(&build_root, &work_dir, &file);
+        Ok(SynctexResult { file, line, column })
     })
     .await
-    .map_err(|e| format!("Synctex task panicked: {}", e))??;
-
-    let file = synctex_project_file(&build_root, &work_dir, &file);
-
-    Ok(SynctexResult { file, line, column })
+    .map_err(|e| format!("Synctex task panicked: {}", e))?
 }
 
 /// Clear in-memory build state on app exit.
@@ -1874,7 +1967,7 @@ h1,5,0:1000,2000:500,100,0
 }1
 Postamble:
 ";
-        let result = parse_synctex_data(data, 1, 50.0, 50.0);
+        let result = parse_synctex_data(data, 1, 50.0, 50.0, |_| true);
         assert!(result.is_some());
         let (file, line, _col) = result.unwrap();
         assert_eq!(file, "./main.tex");
@@ -1896,7 +1989,7 @@ h1,5,0:1000,2000
 Postamble:
 ";
         // Looking for page 2 but data only has page 1
-        let result = parse_synctex_data(data, 2, 50.0, 50.0);
+        let result = parse_synctex_data(data, 2, 50.0, 50.0, |_| true);
         assert!(result.is_none());
     }
 
@@ -1916,7 +2009,7 @@ h1,20,0:100000000,100000000
 Postamble:
 ";
         // (0, 0) is closer to the first node
-        let result = parse_synctex_data(data, 1, 0.0, 0.0);
+        let result = parse_synctex_data(data, 1, 0.0, 0.0, |_| true);
         assert!(result.is_some());
         let (_, line, _) = result.unwrap();
         assert_eq!(line, 10);
@@ -1924,8 +2017,58 @@ Postamble:
 
     #[test]
     fn test_parse_synctex_data_empty() {
-        let result = parse_synctex_data("", 1, 0.0, 0.0);
+        let result = parse_synctex_data("", 1, 0.0, 0.0, |_| true);
         assert!(result.is_none());
+    }
+
+    #[test]
+    fn a_click_finds_the_line_of_text_and_ignores_packages() {
+        // Two lines of one paragraph (source lines 7 and 8) whose boxes both carry
+        // the paragraph's last line, plus a record left by a package on top.
+        let data = "\
+Input:1:./main.tex
+Input:2:
+Input:3:/texmf/article.cls
+Magnification:1000
+Unit:65781
+Content:
+{1
+[1,9:0,0:400,700,0
+(1,9:100,100:300,8,2
+g1,7:150,100
+g1,7:300,100
+)
+(1,9:100,112:300,8,2
+g1,8:120,112
+g3,55:200,112
+g2,1:200,112
+)
+]
+}1
+Postamble:
+";
+        let at = |x, y| parse_synctex_data(data, 1, x, y, |name| name.starts_with("./"));
+        assert_eq!(at(200.0, 97.0).unwrap(), ("./main.tex".into(), 7, 0));
+        assert_eq!(at(200.0, 109.0).unwrap(), ("./main.tex".into(), 8, 0));
+    }
+
+    /// Compiles a real document: `cargo test real_documents -- --ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn real_documents_resolve_to_their_source() {
+        let build = std::env::var("LEMLIO_SYNCTEX_DIR").unwrap();
+        let build = PathBuf::from(build);
+        let page_points = std::env::var("LEMLIO_SYNCTEX_POINTS").unwrap();
+        for point in page_points.split(';') {
+            let v: Vec<f64> = point.split(',').map(|n| n.parse().unwrap()).collect();
+            let name = std::env::var("LEMLIO_SYNCTEX_NAME").unwrap();
+            let found =
+                locate_source(build.clone(), build.clone(), name, v[0] as u32, v[1], v[2]).await;
+            match found {
+                Ok(at) => println!("{point} -> {}:{}", at.file, at.line),
+                Err(error) => println!("{point} -> {error}"),
+            }
+        }
     }
 
     // --- extract_error_lines additional edge cases ---
@@ -1991,7 +2134,7 @@ h2,15,0:500,500
 }1
 Postamble:
 ";
-        let result = parse_synctex_data(data, 1, 0.0, 0.0);
+        let result = parse_synctex_data(data, 1, 0.0, 0.0, |_| true);
         assert!(result.is_some());
         let (file, line, _) = result.unwrap();
         assert_eq!(file, "./chapter1.tex");
@@ -2015,7 +2158,7 @@ h1,25,0:200,200
 }2
 Postamble:
 ";
-        let result = parse_synctex_data(data, 2, 200.0, 200.0);
+        let result = parse_synctex_data(data, 2, 200.0, 200.0, |_| true);
         assert!(result.is_some());
         let (_, line, _) = result.unwrap();
         assert_eq!(line, 25);

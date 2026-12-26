@@ -119,8 +119,9 @@ export function AppSettings() {
               ))}
             </Tabs.List>
             <Tabs.Content
+              key={tab}
               value={tab}
-              className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto py-4 pr-2 text-sm"
+              className="arrive min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto py-4 pr-2 text-sm"
             >
               {tab === "Appearance" && <AppearanceSettings />}
               {tab === "General" && (

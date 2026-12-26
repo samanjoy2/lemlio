@@ -119,7 +119,7 @@ export function CodexChatDrawer() {
     <div
       ref={containerRef}
       className={cn(
-        "pointer-events-none absolute inset-0 z-10 flex items-end justify-center transition-[padding] duration-300 ease-out",
+        "pointer-events-none absolute inset-0 z-10 flex items-end justify-center transition-[padding] duration-500 ease-spring",
         isExpanded ? "p-0" : "px-4 pt-4 pb-6",
       )}
     >
@@ -129,7 +129,7 @@ export function CodexChatDrawer() {
         type="button"
         onClick={() => setIsOpen(true)}
         className={cn(
-          "pointer-events-auto absolute right-4 bottom-6 flex size-12 items-center justify-center rounded-full border border-border bg-background shadow-lg transition-all duration-300 ease-out hover:scale-105 hover:shadow-xl",
+          "pointer-events-auto absolute right-4 bottom-6 flex size-12 items-center justify-center rounded-full border border-border bg-background shadow-lg transition-all duration-500 ease-spring hover:scale-105 active:scale-95 hover:shadow-xl",
           isOpen
             ? "pointer-events-none scale-50 opacity-0"
             : "scale-100 opacity-100",
@@ -143,7 +143,7 @@ export function CodexChatDrawer() {
       <div
         ref={panelRef}
         className={cn(
-          "pointer-events-auto relative flex w-full flex-col overflow-hidden border bg-background transition-[height,max-width,border-radius,border-color,box-shadow,opacity,transform] duration-300 ease-out",
+          "pointer-events-auto relative flex w-full flex-col overflow-hidden border bg-background transition-[height,max-width,border-radius,border-color,box-shadow,opacity,transform,scale] duration-500 ease-spring",
           isExpanded
             ? "border-transparent shadow-none"
             : "border-border shadow-2xl",
