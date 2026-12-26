@@ -39,6 +39,12 @@ jobs:
       - run: pnpm --filter @prismpro/desktop build
       - run: pnpm --filter @prismpro/desktop test
       - run: cargo test --release --lib --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Verify the saved Dropbox sign-in survives an update
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=$(cargo test --release --lib --no-run --message-format=json --manifest-path apps/desktop/src-tauri/Cargo.toml | jq -r 'select(.executable != null) | .executable' | tail -1)
+          bash scripts/check-macos-keychain.sh "$binary"
       - run: pnpm --filter @prismpro/desktop tauri build --bundles app,dmg
       - name: Verify bundled app and compiler
         shell: bash
@@ -59,6 +65,19 @@ jobs:
           printf '%s\n' '\documentclass{article}\usepackage{fontspec}\setmainfont{Latin Modern Sans}\begin{document}Lemlio: \textbf{bold}, \textit{italic}.\end{document}' > .tools/mac-smoke/main.tex
           "$app/Contents/MacOS/prismpro-desktop" --compile-project "$PWD/.tools/mac-smoke" main.tex --tectonic
           test -s .tools/mac-smoke/.prism/build/main.pdf
+      - name: Take a picture of the window header
+        continue-on-error: true
+        shell: bash
+        run: |
+          open apps/desktop/src-tauri/target/release/bundle/macos/Lemlio.app
+          sleep 25
+          screencapture -x "$RUNNER_TEMP/header.png"
+          pkill -x prismpro-desktop || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Header-${{ matrix.arch }}
+          path: ${{ runner.temp }}/header.png
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: Lemlio-macOS-${{ matrix.arch }}

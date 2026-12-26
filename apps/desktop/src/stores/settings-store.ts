@@ -30,6 +30,9 @@ interface SettingsState {
   setHandyExecutable: (path: string) => void;
   autoCompile: boolean;
   autoDriveBackup: boolean;
+  /** Off until the user has confirmed a cleanup preview. */
+  autoCleanBackups: boolean;
+  setAutoCleanBackups: (value: boolean) => void;
   skipCloseWhenBackedUp: boolean;
   setSkipCloseWhenBackedUp: (value: boolean) => void;
   setAutoDriveBackup: (value: boolean) => void;
@@ -51,6 +54,8 @@ export const useSettingsStore = create<SettingsState>()(
       setAgentProvider: (agentProvider) => set({ agentProvider }),
       autoCompile: true,
       autoDriveBackup: true,
+      autoCleanBackups: false,
+      setAutoCleanBackups: (autoCleanBackups) => set({ autoCleanBackups }),
       skipCloseWhenBackedUp: false,
       setSkipCloseWhenBackedUp: (skipCloseWhenBackedUp) =>
         set({ skipCloseWhenBackedUp }),

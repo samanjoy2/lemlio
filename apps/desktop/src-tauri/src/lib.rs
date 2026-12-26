@@ -5,6 +5,7 @@ mod codex;
 mod collaboration;
 mod drive;
 mod drive_receipts;
+mod drive_retention;
 mod drive_sync;
 mod dropbox;
 mod eps;
@@ -12,6 +13,9 @@ mod fonts;
 mod history;
 mod latex;
 mod latex_compat;
+#[cfg(any(target_os = "macos", test))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod mac_keychain;
 mod portable_fonts;
 mod previews;
 mod project_delete;
@@ -285,7 +289,7 @@ fn create_new_window(app: tauri::AppHandle) -> Result<(), String> {
     {
         builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .traffic_light_position(tauri::LogicalPosition::new(12.0, 12.0));
+            .traffic_light_position(tauri::LogicalPosition::new(14.0, 19.0));
     }
 
     builder
@@ -529,6 +533,8 @@ pub fn run() {
             drive::drive_backup_project,
             drive::drive_collaboration_updates,
             drive::drive_reset_backups,
+            drive::drive_cleanup_preview,
+            drive::drive_cleanup_project,
             drive::drive_project_revision,
             drive::drive_list_backups,
             drive::drive_restore_project,

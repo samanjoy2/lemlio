@@ -31,4 +31,4 @@ If no key is present, the Connect Dropbox button is disabled and says so.
 
 - A new app is in **development** status and can be linked by up to 500 users. When 50 users have linked it, Dropbox asks you to request **production** approval within two weeks (this needs an app icon and description).
 - Files over 150 MB use Dropbox upload sessions; Lemlio does this automatically in 8 MB chunks.
-- Each user's free Dropbox plan includes 2 GB; every backup adds a revision.
+- Each user's free Dropbox plan includes 2 GB; every backup is a full copy of the project. Settings → Backup → Storage deletes old ones (the last 10 per project, plus one per day for 30 days, are kept).

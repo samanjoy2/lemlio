@@ -90,11 +90,6 @@ export function App({ onReady }: { onReady?: () => void }) {
     <ErrorBoundary FallbackComponent={ErrorFallback}>
       <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
         <TooltipProvider>
-          {/* Global macOS titlebar drag region — sits above all content */}
-          <div
-            data-tauri-drag-region
-            className="fixed inset-x-0 top-0 z-[9999] h-[var(--titlebar-height)]"
-          />
           <AppContextMenu>
             <div className="flex h-full min-h-0 flex-col">
               <WindowHeader />

@@ -5,6 +5,7 @@ import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { open as openLink } from "@tauri-apps/plugin-shell";
 import { Button } from "./ui/button";
 import { ActivityOrb } from "./activity-feedback";
+import { DriveCleanup } from "./drive-cleanup";
 import { DriveDiscoveryNotice } from "./drive-discovery-notice";
 import { DropboxSetupGuide } from "./dropbox-setup-guide";
 import { Switch } from "./panelui/switch";
@@ -191,8 +192,8 @@ export function DriveSettings() {
     <div className="space-y-4">
       <h3 className="font-medium">Backup</h3>
       <p>
-        Lemlio saves versioned project ZIPs and keeps your computers in sync.
-        Every revision is kept; nothing is overwritten.
+        Lemlio saves versioned project ZIPs and keeps your computers in sync. A
+        backup is never overwritten by a newer one.
       </p>
       <div className="space-y-3 rounded-lg border p-4">
         <strong className="block">Dropbox</strong>
@@ -305,12 +306,12 @@ export function DriveSettings() {
           Sync automatically
         </label>
         <p className="text-muted-foreground text-xs">
-          Saved changes are written after a short pause. Every five minutes,
-          unchanged closed projects receive newer revisions from your other
-          computers, replacing the project in place and keeping the previous
-          files in a recovery folder. Open projects wait for review. If both
-          copies changed, you choose which version to keep. Each revision is a
-          separate ZIP, so earlier revisions remain and use Dropbox storage.
+          Saved changes are backed up after a short pause, then at most every 10
+          minutes while you keep editing. Every five minutes, unchanged closed
+          projects receive newer revisions from your other computers, replacing
+          the project in place and keeping the previous files in a recovery
+          folder. Open projects wait for review. If both copies changed, you
+          choose which version to keep.
         </p>
       </div>
       {status && (
@@ -404,6 +405,7 @@ export function DriveSettings() {
             </Button>
           )}
       </div>
+      <DriveCleanup disabled={!status?.connected || busy} />
       <DriveDiscoveryNotice />
       <DriveBackupOverview />
       <Button
@@ -500,9 +502,8 @@ export function DriveSettings() {
         </p>
       )}
       <p className="text-muted-foreground text-xs">
-        Dropbox’s free plan includes 2 GB. Projects are small, but every backup
-        adds a revision, so check your Dropbox storage if you keep many large
-        projects.
+        Dropbox’s free plan includes 2 GB. Every backup is a full copy, so large
+        projects fill it quickly unless old backups are deleted.
       </p>
     </div>
   );

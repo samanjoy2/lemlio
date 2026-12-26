@@ -239,6 +239,47 @@ pub fn put(
     outcome
 }
 
+/// Replace the parent links inside a sidecar, leaving everything else as it was.
+pub(crate) fn set_parents(meta: &mut Value, parents: &[String]) {
+    if let Some(properties) = meta["appProperties"].as_object_mut() {
+        properties.retain(|key, _| !key.starts_with("lemlioParent"));
+        for (i, parent) in parents.iter().enumerate() {
+            properties.insert(format!("lemlioParent{i}"), json!(parent));
+        }
+    }
+}
+
+/// Replace the parent links of a revision. Its ZIP is never touched.
+pub fn relink(root: &Path, id: &str, parents: &[String]) -> Result<(), String> {
+    archive_path(root, id)?;
+    let path = meta_path(root, id);
+    let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let mut meta: Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+    set_parents(&mut meta, parents);
+    let mut sidecar = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
+    sidecar
+        .write_all(&serde_json::to_vec(&meta).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    sidecar.as_file().sync_all().map_err(|e| e.to_string())?;
+    sidecar.persist(path).map_err(|e| e.error.to_string())?;
+    Ok(())
+}
+
+/// Delete one revision: the ZIP first, then its sidecar.
+pub fn delete(root: &Path, id: &str) -> Result<(), String> {
+    if !valid_id(id) {
+        return Err("Invalid backup revision".into());
+    }
+    for path in [zip_path(root, id), meta_path(root, id)] {
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Cannot delete an old backup: {error}")),
+        }
+    }
+    Ok(())
+}
+
 pub fn archive_path(root: &Path, id: &str) -> Result<PathBuf, String> {
     if !valid_id(id) {
         return Err("Invalid backup revision".into());

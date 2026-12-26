@@ -183,41 +183,54 @@ fn cached_access(refresh_token: &str) -> (String, u64) {
 
 /// Windows Credential Manager or the macOS Keychain.
 pub struct KeyringStore;
-#[cfg(any(target_os = "windows", target_os = "macos"))]
-impl KeyringStore {
+#[cfg(target_os = "windows")]
+mod credentials {
     fn entry() -> Result<keyring::Entry, String> {
         keyring::Entry::new("Lemlio.Dropbox", "oauth-tokens")
             .map_err(|_| "Cannot access the system credential store".to_string())
     }
-}
-#[cfg(any(target_os = "windows", target_os = "macos"))]
-impl TokenStore for KeyringStore {
-    fn load(&self) -> Result<Option<Tokens>, String> {
-        match Self::entry()?.get_password() {
-            Ok(raw) => {
-                let stored: StoredTokens = serde_json::from_str(&raw)
-                    .map_err(|_| "Stored Dropbox connection is invalid; reconnect".to_string())?;
-                let (access_token, expires_at) = cached_access(&stored.refresh_token);
-                Ok(Some(Tokens {
-                    refresh_token: stored.refresh_token,
-                    access_token,
-                    expires_at,
-                    app_key: stored.app_key,
-                    account_id: stored.account_id,
-                }))
-            }
+    pub fn load() -> Result<Option<String>, String> {
+        match entry()?.get_password() {
+            Ok(raw) => Ok(Some(raw)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(_) => {
                 Err("Cannot read the Dropbox connection from the system credential store".into())
             }
         }
     }
+    pub fn save(value: &str) -> Result<(), String> {
+        entry()?.set_password(value).map_err(|_| {
+            "Cannot save the Dropbox connection in the system credential store".to_string()
+        })
+    }
+    pub fn clear() -> Result<(), String> {
+        match entry()?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err("Cannot remove the stored Dropbox connection".into()),
+        }
+    }
+}
+#[cfg(target_os = "macos")]
+use crate::mac_keychain as credentials;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+impl TokenStore for KeyringStore {
+    fn load(&self) -> Result<Option<Tokens>, String> {
+        let Some(raw) = credentials::load()? else {
+            return Ok(None);
+        };
+        let stored: StoredTokens = serde_json::from_str(&raw)
+            .map_err(|_| "Stored Dropbox connection is invalid; reconnect".to_string())?;
+        let (access_token, expires_at) = cached_access(&stored.refresh_token);
+        Ok(Some(Tokens {
+            refresh_token: stored.refresh_token,
+            access_token,
+            expires_at,
+            app_key: stored.app_key,
+            account_id: stored.account_id,
+        }))
+    }
     fn save(&self, tokens: &Tokens) -> Result<(), String> {
-        Self::entry()?
-            .set_password(&stored_record(tokens)?)
-            .map_err(|_| {
-                "Cannot save the Dropbox connection in the system credential store".to_string()
-            })?;
+        credentials::save(&stored_record(tokens)?)?;
         cache_access(tokens);
         Ok(())
     }
@@ -225,10 +238,7 @@ impl TokenStore for KeyringStore {
         if let Ok(mut cache) = ACCESS_CACHE.lock() {
             *cache = None;
         }
-        match Self::entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => Err("Cannot remove the stored Dropbox connection".into()),
-        }
+        credentials::clear()
     }
 }
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -341,8 +351,10 @@ impl Default for Tuning {
     }
 }
 
-fn sidecars() -> &'static StdMutex<HashMap<String, Value>> {
-    static CACHE: OnceLock<StdMutex<HashMap<String, Value>>> = OnceLock::new();
+/// Sidecars by revision id, with the Dropbox file version they were read from.
+type Sidecars = StdMutex<HashMap<String, (String, Value)>>;
+fn sidecars() -> &'static Sidecars {
+    static CACHE: OnceLock<Sidecars> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 
@@ -648,8 +660,8 @@ impl Dropbox {
         Ok(())
     }
 
-    /// Names and sizes of the files in the backup folder.
-    async fn files(&self) -> Result<Vec<(String, u64)>, String> {
+    /// Names, sizes and file versions of the files in the backup folder.
+    async fn files(&self) -> Result<Vec<(String, u64, String)>, String> {
         let mut page = match self
             .rpc(
                 "files/list_folder",
@@ -666,7 +678,11 @@ impl Dropbox {
             for item in page["entries"].as_array().into_iter().flatten() {
                 if item[".tag"] == "file" {
                     if let Some(name) = item["name"].as_str() {
-                        files.push((name.to_string(), item["size"].as_u64().unwrap_or(0)));
+                        files.push((
+                            name.to_string(),
+                            item["size"].as_u64().unwrap_or(0),
+                            item["rev"].as_str().unwrap_or_default().to_string(),
+                        ));
                     }
                 }
             }
@@ -682,10 +698,15 @@ impl Dropbox {
         }
     }
 
-    /// Sidecars never change once written, so each is downloaded once.
-    async fn sidecar(&self, id: &str) -> Result<Option<Value>, String> {
-        if let Some(cached) = sidecars().lock().ok().and_then(|c| c.get(id).cloned()) {
-            return Ok(Some(cached));
+    /// Sidecars only change when a cleanup relinks them, so each file version is
+    /// downloaded once.
+    async fn sidecar(&self, id: &str, version: &str) -> Result<Option<Value>, String> {
+        if let Some((cached_version, cached)) =
+            sidecars().lock().ok().and_then(|c| c.get(id).cloned())
+        {
+            if cached_version == version {
+                return Ok(Some(cached));
+            }
         }
         let response = self
             .content(
@@ -716,14 +737,19 @@ impl Dropbox {
             if cache.len() > 4096 {
                 cache.clear();
             }
-            cache.insert(id.to_string(), meta.clone());
+            cache.insert(id.to_string(), (version.to_string(), meta.clone()));
         }
         Ok(Some(meta))
     }
 
     /// Complete revisions, newest first. `root` is the id receipts remember.
     pub async fn list(&self, root: &str) -> Result<Vec<Value>, String> {
-        let sizes: HashMap<String, u64> = self.files().await?.into_iter().collect();
+        let mut sizes: HashMap<String, u64> = HashMap::new();
+        let mut versions: HashMap<String, String> = HashMap::new();
+        for (name, size, version) in self.files().await? {
+            versions.insert(name.clone(), version);
+            sizes.insert(name, size);
+        }
         let ids: Vec<String> = sizes
             .keys()
             .filter_map(|name| name.strip_suffix(".json"))
@@ -734,9 +760,10 @@ impl Dropbox {
         let mut tasks = tokio::task::JoinSet::new();
         for id in ids {
             let (client, permits) = (self.clone(), permits.clone());
+            let version = versions.remove(&format!("{id}.json")).unwrap_or_default();
             tasks.spawn(async move {
                 let _permit = permits.acquire_owned().await;
-                let meta = client.sidecar(&id).await;
+                let meta = client.sidecar(&id, &version).await;
                 (id, meta)
             });
         }
@@ -770,8 +797,12 @@ impl Dropbox {
     }
 
     async fn upload_bytes(&self, path: &str, bytes: Vec<u8>) -> Result<(), String> {
+        self.upload_with_mode(path, bytes, "add").await
+    }
+
+    async fn upload_with_mode(&self, path: &str, bytes: Vec<u8>, mode: &str) -> Result<(), String> {
         let length = bytes.len() as u64;
-        let arg = json!({"path": path, "mode": "add", "autorename": false, "mute": true});
+        let arg = json!({"path": path, "mode": mode, "autorename": false, "mute": true});
         let response = self.content("files/upload", &arg, Some(bytes)).await?;
         if !response.status().is_success() {
             return Err(Self::failure(response).await);
@@ -915,6 +946,48 @@ impl Dropbox {
         outcome
     }
 
+    /// Replace the parent links of a revision. Its ZIP is never touched.
+    pub async fn relink(&self, id: &str, parents: &[String]) -> Result<(), String> {
+        if !valid_id(id) {
+            return Err("Invalid backup revision".into());
+        }
+        // Always start from the stored file, never from a cached copy.
+        if let Ok(mut cache) = sidecars().lock() {
+            cache.remove(id);
+        }
+        let mut meta = self
+            .sidecar(id, "")
+            .await?
+            .ok_or("A backup changed during cleanup; nothing more was deleted")?;
+        if let Ok(mut cache) = sidecars().lock() {
+            cache.remove(id);
+        }
+        crate::backup_store::set_parents(&mut meta, parents);
+        let bytes = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
+        self.upload_with_mode(&format!("{FOLDER}/{id}.json"), bytes, "overwrite")
+            .await
+    }
+
+    /// Delete one revision. The ZIP goes first: without it the revision is gone,
+    /// and a sidecar left behind by an interruption is only a few hundred bytes.
+    pub async fn delete(&self, id: &str) -> Result<(), String> {
+        if !valid_id(id) {
+            return Err("Invalid backup revision".into());
+        }
+        for extension in ["zip", "json"] {
+            let path = format!("{FOLDER}/{id}.{extension}");
+            match self.rpc("files/delete_v2", &json!({"path": path})).await {
+                Ok(_) => {}
+                Err(error) if error.contains("not_found") => {}
+                Err(error) => return Err(error),
+            }
+        }
+        if let Ok(mut cache) = sidecars().lock() {
+            cache.remove(id);
+        }
+        Ok(())
+    }
+
     async fn download(&self, id: &str) -> Result<reqwest::Response, String> {
         if !valid_id(id) {
             return Err("Invalid backup revision".into());
@@ -1032,6 +1105,8 @@ pub(crate) mod fake {
         pub rate_limit: u32,
         pub server_errors: u32,
         pub page_size: usize,
+        /// Total bytes the account may hold.
+        pub quota: Option<usize>,
         pub sessions: HashMap<String, Vec<u8>>,
         /// The next chunk is stored but the reply is lost (a 503).
         pub drop_after_append: bool,
@@ -1137,11 +1212,14 @@ pub(crate) mod fake {
             return reply(409, json!({"error_summary": "path/not_found/.."}));
         }
         let prefix = format!("{folder}/");
-        let all: Vec<(String, usize)> = st
+        let all: Vec<(String, usize, String)> = st
             .files
             .iter()
             .filter(|(k, _)| k.starts_with(&prefix) && !k[prefix.len()..].contains('/'))
-            .map(|(k, v)| (k[prefix.len()..].to_string(), v.len()))
+            .map(|(k, v)| {
+                let rev = format!("{:x}", Sha256::digest(v));
+                (k[prefix.len()..].to_string(), v.len(), rev)
+            })
             .collect();
         let page = if st.page_size == 0 {
             all.len().max(1)
@@ -1151,7 +1229,9 @@ pub(crate) mod fake {
         let end = (from + page).min(all.len());
         let entries: Vec<Value> = all[from.min(end)..end]
             .iter()
-            .map(|(name, size)| json!({".tag": "file", "name": name, "size": size}))
+            .map(
+                |(name, size, rev)| json!({".tag": "file", "name": name, "size": size, "rev": rev}),
+            )
             .collect();
         reply(
             200,
@@ -1254,7 +1334,11 @@ pub(crate) mod fake {
                 list(st, folder, from.parse().unwrap_or(0))
             }
             "/2/files/upload" => {
-                if st.files.contains_key(&target) {
+                let used: usize = st.files.values().map(Vec::len).sum();
+                if st.quota.is_some_and(|quota| used + body.len() > quota) {
+                    return reply(409, json!({"error_summary": "path/insufficient_space/.."}));
+                }
+                if arg["mode"] != "overwrite" && st.files.contains_key(&target) {
                     return reply(409, json!({"error_summary": "path/conflict/file/.."}));
                 }
                 let size = body.len();

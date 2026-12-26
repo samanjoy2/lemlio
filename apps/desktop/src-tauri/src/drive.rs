@@ -678,6 +678,80 @@ pub async fn drive_reset_backups(state: tauri::State<'_, DriveState>) -> Result<
     reset_backups(&state).await
 }
 
+/// What a cleanup would delete. Reads only; nothing is changed.
+pub async fn cleanup_preview() -> Result<Value, String> {
+    let (_, files) = remote_files()
+        .await?
+        .ok_or("Connect Dropbox or choose a backup folder first")?;
+    let now = chrono::Utc::now();
+    let mut projects = Vec::new();
+    let (mut revisions, mut bytes) = (0, 0);
+    for key in crate::drive_retention::projects(&files) {
+        let plan = crate::drive_retention::plan(&files, &key, now, None);
+        let ids: Vec<&String> = plan.ids().collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let name = crate::drive_sync::heads(&files, &key)
+            .first()
+            .map(|f| {
+                f["appProperties"]["lemlioTitle"]
+                    .as_str()
+                    .or(f["name"].as_str())
+                    .unwrap_or("Project")
+                    .to_string()
+            })
+            .unwrap_or_else(|| "Project".into());
+        revisions += ids.len();
+        bytes += plan.bytes;
+        projects.push(
+            json!({"projectId":key,"name":name,"ids":ids,"bytes":plan.bytes,"kept":plan.kept}),
+        );
+    }
+    projects.sort_by_key(|p| std::cmp::Reverse(p["bytes"].as_u64()));
+    Ok(json!({"projects":projects,"revisions":revisions,"bytes":bytes}))
+}
+
+/// Delete old revisions of one project. With `approved`, only those are deleted.
+pub async fn cleanup_project(
+    state: &DriveState,
+    project_id: &str,
+    approved: Option<Vec<String>>,
+) -> Result<Value, String> {
+    let _upload = state.upload.lock().await;
+    let (remote, files) = remote_files()
+        .await?
+        .ok_or("Connect Dropbox or choose a backup folder first")?;
+    let approved = approved.map(|ids| ids.into_iter().collect());
+    let plan =
+        crate::drive_retention::plan(&files, project_id, chrono::Utc::now(), approved.as_ref());
+    // Order matters: see drive_retention. An interruption at any point is safe.
+    for id in &plan.oldest {
+        remote.delete(id).await?;
+    }
+    for (id, parents) in &plan.relink {
+        remote.relink(id, parents).await?;
+    }
+    for id in &plan.rest {
+        remote.delete(id).await?;
+    }
+    Ok(json!({"deleted":plan.ids().count(),"bytes":plan.bytes}))
+}
+
+#[tauri::command]
+pub async fn drive_cleanup_preview() -> Result<Value, String> {
+    cleanup_preview().await
+}
+
+#[tauri::command]
+pub async fn drive_cleanup_project(
+    state: tauri::State<'_, DriveState>,
+    project_id: String,
+    approved: Option<Vec<String>>,
+) -> Result<Value, String> {
+    cleanup_project(&state, &project_id, approved).await
+}
+
 fn project_title(source: &Path) -> String {
     crate::projects::project_details(source.to_string_lossy().to_string())
         .ok()
@@ -1075,8 +1149,7 @@ async fn backup_project_with_collaboration(
     let heads = crate::drive_sync::heads(&children, &snapshot.2);
     if heads.len() > 16 {
         return Err(
-            "Too many concurrent backup versions; export local files before resolving them"
-                .into(),
+            "Too many concurrent backup versions; export local files before resolving them".into(),
         );
     }
     if let Some(reviewed) = &collaboration_heads {
@@ -1206,7 +1279,7 @@ async fn backup_project_with_collaboration(
         },
     )?;
     Ok(
-        json!({"name":snapshot.3,"format":"zip","sourceFiles":snapshot.1,"sourceRevision":snapshot.4,"uploadedFiles":if reused {0} else {1},"unchangedFiles":if reused {1} else {0},"deviceName":device["name"],"lastBackup":link.last_backup,"archiveId":archive_id,"provider":if remote.is_dropbox() {"dropbox"} else {"folder"},"folderPath":if remote.is_dropbox() {Value::Null} else {json!(root)}}),
+        json!({"name":snapshot.3,"projectId":snapshot.2,"format":"zip","sourceFiles":snapshot.1,"sourceRevision":snapshot.4,"uploadedFiles":if reused {0} else {1},"unchangedFiles":if reused {1} else {0},"deviceName":device["name"],"lastBackup":link.last_backup,"archiveId":archive_id,"provider":if remote.is_dropbox() {"dropbox"} else {"folder"},"folderPath":if remote.is_dropbox() {Value::Null} else {json!(root)}}),
     )
 }
 #[derive(Clone, serde::Deserialize, serde::Serialize)]
@@ -1503,8 +1576,8 @@ pub async fn drive_download_conflict(
     project_path: String,
     expected_remote_hash: String,
 ) -> Result<Value, String> {
-    let receipt = crate::drive_receipts::load(&project_path)?
-        .ok_or("This project has no linked backup")?;
+    let receipt =
+        crate::drive_receipts::load(&project_path)?.ok_or("This project has no linked backup")?;
     let mut restored = restore_project_into_with_binding(
         &state,
         conflict_archive(&receipt.project_key, &expected_remote_hash).await?,
@@ -1683,7 +1756,8 @@ async fn restore_snapshot_with_target(
         && metadata["appProperties"]["lemlioContent"] != portable
     {
         return Err(
-            "Backup revision metadata does not match its source files; local files were kept".into(),
+            "Backup revision metadata does not match its source files; local files were kept"
+                .into(),
         );
     }
     let mut recovery = None;
@@ -1990,6 +2064,127 @@ mod folder_sync_tests {
             assert_eq!(read_project_id(&b), read_project_id(&a));
             let settled = backup_summary(&state, vec![b_path]).await.unwrap();
             assert_eq!(settled["projects"][0]["status"], "saved", "{settled}");
+        });
+    }
+
+    /// Backs up `count` edits, and dates them one day apart with the newest today.
+    async fn edits(state: &DriveState, path: &Path, count: usize) {
+        for i in 0..count {
+            std::fs::write(path.join("main.tex"), format!("edit {i}")).unwrap();
+            backup_project(state, path.to_string_lossy().to_string())
+                .await
+                .unwrap();
+        }
+    }
+    fn age(meta: &mut Value, index: usize, total: usize) {
+        let days = 3 * (total - 1 - index) as u64;
+        meta["savedAt"] = json!(now() - days * 24 * 3600);
+    }
+
+    #[test]
+    fn cleanup_in_a_folder_keeps_the_head_so_both_computers_stay_in_sync() {
+        let sandbox = Sandbox::new();
+        run(async {
+            let state = DriveState::default();
+            sandbox.computer("a");
+            let a = sandbox.project("a", "start");
+            edits(&state, &a, 30).await;
+            let root = PathBuf::from(link().unwrap().folder.unwrap());
+            // Follow the history back from the head to date each revision.
+            let mut id = crate::drive_receipts::load(&a.to_string_lossy())
+                .unwrap()
+                .unwrap()
+                .archive_id;
+            for index in (0..30).rev() {
+                let path = root.join(format!("{id}.json"));
+                let mut meta: Value =
+                    serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+                age(&mut meta, index, 30);
+                std::fs::write(&path, meta.to_string()).unwrap();
+                id = meta["appProperties"]["lemlioParent0"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+            }
+            let preview = cleanup_preview().await.unwrap();
+            assert_eq!(stored_files().len(), 30, "a preview deletes nothing");
+            let project = &preview["projects"][0];
+            let key = project["projectId"].as_str().unwrap().to_string();
+            assert_eq!(project["name"], "Paper");
+            assert_eq!(project["ids"].as_array().unwrap().len(), 20);
+            // Nothing the user did not see in the preview is ever deleted.
+            let none = cleanup_project(&state, &key, Some(vec![])).await.unwrap();
+            assert_eq!(none["deleted"], 0);
+            let done = cleanup_project(&state, &key, None).await.unwrap();
+            assert_eq!(done["deleted"], 20);
+            assert_eq!(done["bytes"], preview["bytes"]);
+            assert_eq!(std::fs::read_dir(&root).unwrap().count(), 20);
+            assert_eq!(crate::drive_sync::heads(&stored_files(), &key).len(), 1);
+            let path = a.to_string_lossy().to_string();
+            let summary = backup_summary(&state, vec![path]).await.unwrap();
+            assert_eq!(summary["projects"][0]["status"], "saved", "{summary}");
+        });
+    }
+
+    #[test]
+    fn cleanup_works_when_dropbox_is_completely_full() {
+        let sandbox = Sandbox::new();
+        run(async {
+            let fake = crate::dropbox::fake::Fake::start().await;
+            let (client, _store) =
+                crate::dropbox::fake::client(&fake, crate::dropbox::fake::quick());
+            let remote = Remote::Dropbox {
+                client,
+                account: "dbid:acct".into(),
+            };
+            *TEST_REMOTE.lock().unwrap() = Some(remote.clone());
+            let state = DriveState::default();
+            sandbox.computer("a");
+            let a = sandbox.project("a", "start");
+            let path = a.to_string_lossy().to_string();
+            edits(&state, &a, 26).await;
+            let head = crate::drive_receipts::load(&path).unwrap().unwrap();
+            fake.with(|s| {
+                let mut id = head.archive_id.clone();
+                for index in (0..26).rev() {
+                    let raw = s
+                        .files
+                        .iter_mut()
+                        .find(|(k, _)| k.ends_with(&format!("{id}.json")))
+                        .unwrap()
+                        .1;
+                    let mut meta: Value = serde_json::from_slice(raw).unwrap();
+                    // Several edits a day, so old days need relinking too.
+                    let hours = 9 * (25 - index) as u64 + if index < 4 { 24 * 60 } else { 0 };
+                    meta["savedAt"] = json!(now() - hours * 3600);
+                    *raw = meta.to_string().into_bytes();
+                    id = meta["appProperties"]["lemlioParent0"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string();
+                }
+                s.quota = Some(s.files.values().map(Vec::len).sum());
+            });
+            std::fs::write(a.join("main.tex"), "does not fit").unwrap();
+            let error = backup_project(&state, path.clone()).await.unwrap_err();
+            assert!(error.contains("insufficient_space"), "{error}");
+
+            let preview = cleanup_preview().await.unwrap();
+            let key = preview["projects"][0]["projectId"].as_str().unwrap();
+            let planned = preview["revisions"].as_u64().unwrap();
+            assert!(planned > 4);
+            let done = cleanup_project(&state, key, None).await.unwrap();
+            assert_eq!(done["deleted"], planned);
+            // A fresh listing sees the relinked records: still exactly one head.
+            let files = remote.list().await.unwrap();
+            assert_eq!(files.len() as u64, 26 - planned);
+            let heads = crate::drive_sync::heads(&files, key);
+            assert_eq!(heads.len(), 1);
+            assert_eq!(heads[0]["id"], head.archive_id);
+            // And the backup that did not fit now succeeds, without a conflict.
+            backup_project(&state, path.clone()).await.unwrap();
+            let summary = backup_summary(&state, vec![path]).await.unwrap();
+            assert_eq!(summary["projects"][0]["status"], "saved", "{summary}");
         });
     }
 

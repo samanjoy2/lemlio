@@ -74,6 +74,31 @@ impl Remote {
         }
     }
 
+    /// Replace the parent links of a revision, for cleanup only.
+    pub async fn relink(&self, id: &str, parents: &[String]) -> Result<(), String> {
+        match self {
+            Remote::Folder(root) => {
+                let (root, id, parents) = (root.clone(), id.to_string(), parents.to_vec());
+                blocked(
+                    tokio::task::spawn_blocking(move || backup_store::relink(&root, &id, &parents))
+                        .await,
+                )
+            }
+            Remote::Dropbox { client, .. } => client.relink(id, parents).await,
+        }
+    }
+
+    /// Delete one revision, for cleanup only.
+    pub async fn delete(&self, id: &str) -> Result<(), String> {
+        match self {
+            Remote::Folder(root) => {
+                let (root, id) = (root.clone(), id.to_string());
+                blocked(tokio::task::spawn_blocking(move || backup_store::delete(&root, &id)).await)
+            }
+            Remote::Dropbox { client, .. } => client.delete(id).await,
+        }
+    }
+
     /// Copy a revision out of the store, verifying its checksum.
     pub async fn fetch(
         &self,
