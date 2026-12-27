@@ -5,6 +5,8 @@ import { listen } from "@tauri-apps/api/event";
 import { initializeAppZoom } from "./lib/app-zoom";
 import { createLogger } from "./lib/debug/logger";
 import { APP_VISIBILITY_RESTORED } from "./lib/debug/log-store";
+// Imported here, not in the stylesheet: there the font files were left out of builds.
+import "@fontsource-variable/inter";
 import "./styles/globals.css";
 
 const isDebugWindow = new URLSearchParams(window.location.search).has("debug");

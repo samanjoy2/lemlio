@@ -65,6 +65,8 @@ export interface CodexStreamMessage {
   result?: string;
   is_error?: boolean;
   num_turns?: number;
+  /** Pictures the user sent with this message, for display. */
+  images?: string[];
 }
 
 // ─── Tab Types ───
@@ -206,7 +208,9 @@ interface CodexChatState {
       label: string;
       filePath: string;
       selectedText: string;
-      /** User-attached screenshots as PNG/JPEG data URLs. */
+      /** What the chat shows for this context; the assistant gets `label`. */
+      shownLabel?: string;
+      /** User-attached pictures as PNG/JPEG data URLs. */
       images?: string[];
     },
   ) => Promise<void>;
@@ -300,7 +304,9 @@ export const useCodexChatStore = create<CodexChatState>()((set, get) => ({
       label: string;
       filePath: string;
       selectedText: string;
-      /** User-attached screenshots as PNG/JPEG data URLs. */
+      /** What the chat shows for this context; the assistant gets `label`. */
+      shownLabel?: string;
+      /** User-attached pictures as PNG/JPEG data URLs. */
       images?: string[];
     },
   ) => {
@@ -350,7 +356,7 @@ export const useCodexChatStore = create<CodexChatState>()((set, get) => ({
     let contextLabel: string | null = null;
 
     if (contextOverride) {
-      contextLabel = contextOverride.label;
+      contextLabel = contextOverride.shownLabel ?? contextOverride.label;
     } else if (activeFile) {
       const selRange = docState.selectionRange;
       if (selRange && activeFile.content) {
@@ -363,10 +369,11 @@ export const useCodexChatStore = create<CodexChatState>()((set, get) => ({
 
     // Add user message to the list for display (with context label visible)
     const displayText = contextLabel
-      ? `${contextLabel}\n${userPrompt}`
+      ? `${contextLabel.startsWith("@") ? "" : "@"}${contextLabel}\n${userPrompt}`
       : userPrompt;
     const userMessage: CodexStreamMessage = {
       type: "user",
+      images: contextOverride?.images,
       message: {
         content: [{ type: "text", text: displayText }],
       },

@@ -15,6 +15,7 @@ import { ChatComposer } from "./chat-composer";
 import { ChatTabBar } from "./chat-tab-bar";
 import { CodexRequests } from "./codex-requests";
 import { ActivityOrb } from "@/components/activity-feedback";
+import { AgentStatus, TurnChanges } from "@/components/activity/turn-changes";
 
 const MIN_HEIGHT = 150;
 const DEFAULT_HEIGHT = 360;
@@ -27,6 +28,7 @@ export function CodexChatDrawer() {
   const anyStreaming = useCodexChatStore((s) =>
     s.tabs.some((t) => t.isStreaming),
   );
+  const streamingHere = useCodexChatStore((s) => s.isStreaming);
   const error = useCodexChatStore((s) => s.error);
 
   const [isOpen, setIsOpen] = useState(false);
@@ -209,18 +211,23 @@ export function CodexChatDrawer() {
         {/* Messages area */}
         {anyStreaming && (
           <div className="px-4 py-2">
-            <ActivityOrb
-              compact
-              pill
-              state="breathing"
-              label="Agent thinking…"
-            />
+            {streamingHere ? (
+              <AgentStatus />
+            ) : (
+              <ActivityOrb
+                compact
+                pill
+                state="breathing"
+                label="Working in another chat…"
+              />
+            )}
           </div>
         )}
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <ChatMessages />
         </div>
 
+        <TurnChanges />
         {/* Composer */}
         {!grouped && <ChatComposer isOpen={isOpen} />}
       </div>

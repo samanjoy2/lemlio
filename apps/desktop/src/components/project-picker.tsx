@@ -62,6 +62,8 @@ import {
 } from "@/components/ui/dialog";
 import { ProjectWizard, type CreationMode } from "./project-wizard";
 import { CodexSetup } from "./codex-setup";
+import { ActivityOverview } from "./activity/activity-overview";
+import { TextReveal } from "./affectui/text-reveal";
 import { ProjectCard } from "./project-library";
 import { ToolsDialog, useTools } from "./tools-library";
 import {
@@ -566,10 +568,11 @@ export function ProjectPicker() {
           <div className="home-heading">
             <div>
               <div className="flex items-center gap-2">
-                <h1>
-                  {collection?.name ??
-                    (view === "archived" ? "Archived" : "Projects")}
-                </h1>
+                <TextReveal
+                  as="h1"
+                  key={collection?.name ?? view}
+                  text={collection?.name ?? heading}
+                />
                 {collection && (
                   <>
                     <Button
@@ -629,6 +632,12 @@ export function ProjectPicker() {
             <div className="home-connection-panel">
               <CodexSetup />
             </div>
+          )}
+          {view === "all" && !collection && !query && projects.length > 0 && (
+            <ActivityOverview
+              projects={projects}
+              onOpen={(project) => void openProject(project)}
+            />
           )}
           <ProjectGroups />
           <DriveDiscoveryNotice />

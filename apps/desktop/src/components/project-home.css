@@ -10,7 +10,7 @@
   color: var(--foreground);
   font-size: 13px;
 }
-.dark .project-home { --home-tint: #262628; }
+.dark .project-home { --home-tint: #17171b; }
 .home-sidebar { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--home-border); background: var(--home-tint); padding: 16px; }
 .home-brand { display: flex; gap: 8px; align-items: center; padding: 0 8px; margin-bottom: 24px; text-align: left; font-size: 18px; font-weight: 600; letter-spacing: 0; }
 .home-brand > img { width: 32px; height: 32px; }
@@ -231,7 +231,7 @@
 .home-project-tabs { gap: 2px; padding: 3px; border-radius: 11px; background: rgb(120 120 128 / .12); }
 .home-project-tabs > button { padding: 5px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; transition: background .25s var(--ease-spring), color .2s, box-shadow .25s; }
 .home-project-tabs > button.is-active { background: var(--background); color: var(--foreground); box-shadow: 0 1px 3px rgb(0 0 0 / .14), 0 0 0 .5px rgb(0 0 0 / .05); }
-.dark .home-project-tabs > button.is-active { background: #636366; box-shadow: 0 1px 3px rgb(0 0 0 / .4); }
+.dark .home-project-tabs > button.is-active { background: #33333a; box-shadow: 0 1px 3px rgb(0 0 0 / .4); }
 .home-project-tabs > button.is-active::after { display: none; }
 .home-project-tabs > button > span { background: transparent; padding: 0; min-width: 0; color: var(--home-secondary); font-size: 12px; }
 .home-search { height: 34px; width: 260px; margin-bottom: 0; padding: 0 12px; border: 0; border-radius: 10px; background: rgb(120 120 128 / .12); transition: box-shadow .2s, background .2s; }
@@ -241,11 +241,11 @@
 .home-view-toggle { padding: 2px; border: 0; border-radius: 9px; background: rgb(120 120 128 / .12); }
 .home-view-toggle button { border-radius: 7px; padding: 5px 7px; }
 .home-view-toggle button.is-active { background: var(--background); box-shadow: 0 1px 3px rgb(0 0 0 / .14); color: var(--foreground); }
-.dark .home-view-toggle button.is-active { background: #636366; }
+.dark .home-view-toggle button.is-active { background: #33333a; }
 
 .home-project-grid { gap: 22px; }
 .home-project-card { --cover-background: #f2f4f8; --cover-ink: #6e7686; border: 0; border-radius: 18px; background: var(--card); box-shadow: 0 0 0 .5px var(--border), var(--shadow-sm); transition: box-shadow .35s var(--ease-spring); will-change: transform; }
-.dark .home-project-card { --cover-background: #2c2c2e; --cover-ink: #a1a1a8; }
+.dark .home-project-card { --cover-background: #18181c; --cover-ink: #a1a1ab; }
 .home-project-card:hover { border-color: transparent; box-shadow: 0 0 0 .5px var(--border), var(--shadow-lg); }
 .home-project-cover { background: linear-gradient(165deg, color-mix(in srgb, var(--primary) 7%, var(--cover-background)), var(--cover-background)); }
 .home-mini-document { border: 0; border-radius: 6px; background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 8px 20px -6px rgb(0 0 0 / .22); }
@@ -293,3 +293,22 @@
 .home-inline-collection { display: none; }
 .is-list .home-project-collection { display: none; }
 .is-list .home-inline-collection { display: inline; color: var(--primary); font-weight: 500; }
+
+/* ───────── Dashboard look: fine dots, thin lines, quiet cards ───────── */
+.home-main { background: radial-gradient(circle, color-mix(in srgb, var(--foreground) 9%, transparent) .75px, transparent 1px) 0 0 / 18px 18px local, #f7f7f9; }
+.dark .home-main { background: radial-gradient(circle, rgb(255 255 255 / .055) .75px, transparent 1px) 0 0 / 18px 18px local, var(--background); }
+.home-content { padding-top: 30px; }
+.home-heading { margin-bottom: 22px; }
+.home-heading h1 { font-size: clamp(24px, 2.1vw, 29px); font-weight: 600; letter-spacing: -.03em; }
+.home-navigation > button > svg { color: var(--muted-foreground); }
+.home-navigation > button.is-active { background: var(--card); color: var(--foreground); box-shadow: 0 0 0 1px var(--border), var(--shadow-xs); }
+.dark .home-navigation > button.is-active { background: rgb(255 255 255 / .08); }
+.home-navigation > button.is-active > svg { color: var(--primary); }
+.home-navigation > button.is-active > small { color: var(--muted-foreground); }
+.home-project-card, .home-new-project-card, .home-project-skeleton { border-radius: 14px; }
+.home-project-card { box-shadow: 0 0 0 1px var(--border); }
+.home-project-card:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, var(--border)), var(--shadow-lg); }
+.home-new-project-card { background: color-mix(in srgb, var(--primary) 4%, var(--card)); border-width: 1px; }
+.home-project-tabs > button.is-active, .home-view-toggle button.is-active { background: var(--card); }
+.dark .home-project-tabs > button.is-active, .dark .home-view-toggle button.is-active { background: #33333a; }
+.drive-overview { border-radius: 14px; }

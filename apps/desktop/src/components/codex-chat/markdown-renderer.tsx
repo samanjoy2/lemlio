@@ -1,6 +1,10 @@
+import { CopyButton } from "@/components/ui/copy-button";
 import { ExpandChevron, Reveal } from "@/components/ui/disclosure";
 import { type FC, useCallback, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, {
+  type Components,
+  defaultUrlTransform,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -74,6 +78,35 @@ interface MarkdownRendererProps {
   className?: string;
 }
 
+// Kept outside the component: new functions on every render would rebuild each
+// code block as a reply grows, and drop the text selected in it.
+const COMPONENTS: Components = {
+  pre({ children }) {
+    return <>{children}</>;
+  },
+  code({ className, children, node, ...props }) {
+    const match = /language-(\w+)/.exec(className || "");
+    const code = String(children).replace(/\n$/, "");
+    const isBlock =
+      node?.position && node.position.start.line !== node.position.end.line;
+
+    if (!match && !isBlock) {
+      return (
+        <code className={className} {...props}>
+          {children}
+        </code>
+      );
+    }
+
+    return <CodeBlock language={match?.[1] || ""} code={code} />;
+  },
+};
+
+// `C:/paper/main.tex` looks like an unknown kind of web address and would be
+// dropped; the link guard opens it in the editor.
+const keepFilePaths = (url: string) =>
+  /^[a-z]:[\\/]/i.test(url) ? url : defaultUrlTransform(url);
+
 export const MarkdownRenderer: FC<MarkdownRendererProps> = ({
   content,
   className,
@@ -83,29 +116,8 @@ export const MarkdownRenderer: FC<MarkdownRendererProps> = ({
       remarkPlugins={[remarkGfm, remarkMath]}
       rehypePlugins={[rehypeKatex]}
       className={className ?? "prose prose-sm dark:prose-invert max-w-none"}
-      components={{
-        pre({ children }) {
-          return <>{children}</>;
-        },
-        code({ className: codeClassName, children, node, ...props }) {
-          const match = /language-(\w+)/.exec(codeClassName || "");
-          const language = match?.[1];
-          const code = String(children).replace(/\n$/, "");
-          const isBlock =
-            node?.position &&
-            node.position.start.line !== node.position.end.line;
-
-          if (!match && !isBlock) {
-            return (
-              <code className={codeClassName} {...props}>
-                {children}
-              </code>
-            );
-          }
-
-          return <CodeBlock language={language || ""} code={code} />;
-        },
-      }}
+      components={COMPONENTS}
+      urlTransform={keepFilePaths}
     >
       {content}
     </ReactMarkdown>
@@ -187,8 +199,8 @@ const CodeBlock: FC<{ language: string; code: string }> = ({
         <code>{code}</code>
       </pre>
 
-      {/* Hover-reveal buttons */}
-      <div className="absolute top-1 right-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="absolute top-1 right-1 flex items-center gap-1 opacity-60 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <CopyButton text={code} label="Copy code" className="bg-muted" />
         {isLatex && (
           <button
             type="button"

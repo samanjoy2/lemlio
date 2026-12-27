@@ -1,23 +1,6 @@
-import { toJpeg } from "html-to-image";
 import { getCurrentPdfBytes } from "@/stores/document-store";
 import { getMupdfClient } from "./mupdf/mupdf-client";
 import { getPreviewPage } from "./agent-context";
-
-/**
- * Screenshot of this app's own window contents, rendered from the page itself.
- * It cannot see other windows or the desktop. Only called from a user click.
- */
-export async function captureAppScreenshot(): Promise<string> {
-  const url = await toJpeg(document.body, {
-    quality: 0.85,
-    pixelRatio: 1,
-    cacheBust: false,
-    backgroundColor: getComputedStyle(document.body).backgroundColor,
-  });
-  if (!url.startsWith("data:image/jpeg;base64,") || url.length < 200)
-    throw new Error("The window could not be captured");
-  return url;
-}
 
 /** Renders the PDF page currently open in the preview. */
 export async function capturePdfPage(): Promise<{

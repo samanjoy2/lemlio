@@ -425,7 +425,7 @@ fn item_messages(item: &Value, completed: bool) -> Vec<Value> {
             else{vec![assistant(id.into(),json!({"type":"tool_use","id":id,"name":"Bash","input":{"command":item["command"]}}))]},
         "fileChange"=>item["changes"].as_array().into_iter().flatten().enumerate().map(|(i,c)|{
             let id=format!("{id}-{i}"); if completed{result(id,json!("File updated"))}
-            else{assistant(id.clone(),json!({"type":"tool_use","id":id,"name":"Edit","input":{"file_path":c["path"],"diff":c["diff"]}}))}
+            else{assistant(id.clone(),json!({"type":"tool_use","id":id,"name":"Edit","input":{"file_path":c["path"],"diff":c["diff"],"kind":c["kind"]["type"]}}))}
         }).collect(),
         "dynamicToolCall"=>if completed {
             let summary = item["contentItems"].as_array().into_iter().flatten().filter_map(|c|c["text"].as_str()).collect::<Vec<_>>().join("\n");
@@ -916,10 +916,14 @@ mod tests {
     }
     #[test]
     fn matches_each_file_change_to_its_result() {
-        let item = json!({"type":"fileChange","id":"patch","changes":[{"path":"main.tex"},{"path":"refs.bib"}],"status":"completed"});
+        let item = json!({"type":"fileChange","id":"patch","changes":[{"path":"main.tex","kind":{"type":"add"},"diff":"one"},{"path":"refs.bib"}],"status":"completed"});
         let started = item_messages(&item, false);
         let finished = item_messages(&item, true);
         assert_eq!(started.len(), 2);
+        assert_eq!(
+            started[0]["message"]["content"][0]["input"]["kind"],
+            "add"
+        );
         for i in 0..2 {
             assert_eq!(
                 started[i]["message"]["content"][0]["id"],

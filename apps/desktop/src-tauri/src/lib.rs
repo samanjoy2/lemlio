@@ -1,3 +1,4 @@
+mod activity;
 mod agent_shims;
 mod backup_store;
 mod claude;
@@ -41,6 +42,48 @@ mod uv;
 use std::path::Path;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_fs::FsExt;
+
+/// Whether a page may load in Lemlio's own windows. A website must not: it would
+/// take the place of the app, with no way back. Links open in the browser.
+fn stays_in_app(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "http" | "https" => url.host_str().is_some_and(|host| {
+            host == "tauri.localhost"
+                || host == "asset.localhost"
+                || (cfg!(debug_assertions) && (host == "localhost" || host == "127.0.0.1"))
+        }),
+        "tauri" | "asset" | "about" | "blob" | "data" => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::stays_in_app;
+
+    #[test]
+    fn websites_never_replace_the_app() {
+        let allowed = |url: &str| stays_in_app(&tauri::Url::parse(url).unwrap());
+        for own in [
+            "http://tauri.localhost/",
+            "https://tauri.localhost/index.html?debug=1",
+            "tauri://localhost",
+            "about:blank",
+            "blob:http://tauri.localhost/1",
+        ] {
+            assert!(allowed(own), "{own}");
+        }
+        for other in [
+            "https://example.com/paper",
+            "http://tauri.localhost.example.com/",
+            "https://example.com/?u=tauri.localhost",
+            "file:///C:/Windows/win.ini",
+            "mailto:a@example.com",
+        ] {
+            assert!(!allowed(other), "{other}");
+        }
+    }
+}
 
 /// Entry point for the `--tectonic-compile` subprocess mode.
 /// Runs tectonic compilation in an isolated process so that C-level global state
@@ -438,6 +481,11 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("stay-in-app")
+                .on_navigation(|_, url| stays_in_app(url))
+                .build(),
+        )
         .manage(codex::CodexProcessState::default())
         .manage(claude::ClaudeProcessState::default())
         .manage(latex::LatexCompilerState::default())
@@ -468,6 +516,7 @@ pub fn run() {
             create_new_window,
             startup_settings_tab,
             updates::check_app_update,
+            activity::project_activity,
             allow_project_directory,
             detect_editors,
             open_in_editor,

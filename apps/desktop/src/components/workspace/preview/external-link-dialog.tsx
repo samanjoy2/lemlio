@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { toast } from "sonner";
+import { guardLinks, linkedFile } from "@/lib/link-guard";
+import { useDocumentStore } from "@/stores/document-store";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,7 +31,15 @@ export function requestOpenLink(href: string) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: { href } }));
 }
 
-/** One dialog for the whole app: links in a PDF never open without a yes. */
+/** Opens a linked project file in the editor. */
+function openProjectFile(path: string) {
+  const { files, setActiveFile } = useDocumentStore.getState();
+  const file = linkedFile(files, path);
+  if (file) setActiveFile(file.id);
+  else toast.error("This file is not in the project", { description: path });
+}
+
+/** One dialog for the whole app: links never open without a yes. */
 export function ExternalLinkDialog() {
   const [href, setHref] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -41,6 +51,14 @@ export function ExternalLinkDialog() {
     window.addEventListener(EVENT, show);
     return () => window.removeEventListener(EVENT, show);
   }, []);
+  useEffect(
+    () =>
+      guardLinks((target) => {
+        if (target.kind === "external") requestOpenLink(target.href);
+        else if (target.kind === "file") openProjectFile(target.path);
+      }),
+    [],
+  );
   if (!href) return null;
   const url = openableLink(href);
   const close = () => setHref(null);

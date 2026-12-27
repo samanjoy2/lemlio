@@ -103,7 +103,7 @@ const tabsVariants = tv({
         trigger: "h-7 rounded-lg px-3 text-[13px]",
         indicator: [
           "top-(--active-tab-top) left-(--active-tab-left) h-(--active-tab-height) w-(--active-tab-width) rounded-lg",
-          "bg-background shadow-[0_1px_3px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.05)] dark:bg-[#636366] dark:shadow-[0_1px_3px_rgb(0_0_0/0.4)]",
+          "bg-background shadow-[0_1px_3px_rgb(0_0_0/0.14),0_0_0_0.5px_rgb(0_0_0/0.05)] dark:bg-[#33333a] dark:shadow-[0_1px_3px_rgb(0_0_0/0.4)]",
           `transition-[left,top,width,height] duration-300 ${EASE} motion-reduce:transition-none`,
         ],
       },

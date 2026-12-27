@@ -117,7 +117,7 @@ export function DriveStatus({ projectPath }: { projectPath?: string | null }) {
       type="button"
       className={
         projectPath
-          ? "flex w-full shrink-0 items-center gap-2 border-t px-3 py-1.5 text-left text-muted-foreground text-xs hover:bg-muted"
+          ? "flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-muted-foreground text-xs hover:bg-muted"
           : "home-connection-row"
       }
       title={`${detail}${project?.error || "Open backup settings"}`}

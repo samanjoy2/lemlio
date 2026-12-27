@@ -1,3 +1,6 @@
+import { DiffSquares } from "@/components/activity/diff-squares";
+import { editSize } from "@/lib/activity";
+import { CopyButton } from "@/components/ui/copy-button";
 import { ExpandChevron, Reveal } from "@/components/ui/disclosure";
 import { type FC, useState } from "react";
 import {
@@ -89,6 +92,9 @@ const WriteWidget: FC<{ input: any; result?: ContentBlock }> = ({
           {input?.file_path}
         </code>
       </span>
+      <span className="ml-auto flex">
+        {!result?.is_error && <DiffSquares {...editSize("write", input)} />}
+      </span>
     </div>
   );
 };
@@ -116,9 +122,12 @@ const EditWidget: FC<{ input: any; result?: ContentBlock }> = ({
             {input?.file_path}
           </code>
         </span>
-        {(input?.old_string || input?.edits) && (
-          <ExpandChevron open={expanded} className="ml-auto" />
-        )}
+        <span className="ml-auto flex items-center gap-2">
+          {!result?.is_error && <DiffSquares {...editSize("edit", input)} />}
+          {(input?.old_string || input?.edits) && (
+            <ExpandChevron open={expanded} />
+          )}
+        </span>
       </button>
       <Reveal open={Boolean(expanded && input?.old_string)}>
         <div className="border-border border-t px-3 py-2 font-mono text-xs">
@@ -167,18 +176,27 @@ const BashWidget: FC<{ input: any; result?: ContentBlock }> = ({
 
   return (
     <div className="my-1.5 rounded-xl border border-white/10 bg-[#1d1d1f] text-[#f5f5f7] text-sm shadow-sm">
-      <button
-        type="button"
-        className="flex w-full items-center gap-2 px-3 py-2"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <StatusIcon result={result} />
-        <TerminalIcon className="size-3.5 shrink-0 text-green-400" />
-        <code className="min-w-0 truncate text-green-300 text-xs">
-          $ {truncate(command, 80)}
-        </code>
-        {result && <ExpandChevron open={expanded} className="ml-auto" />}
-      </button>
+      <div className="flex items-center pr-1.5">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-2 pl-3"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <StatusIcon result={result} />
+          <TerminalIcon className="size-3.5 shrink-0 text-green-400" />
+          <code className="min-w-0 truncate text-green-300 text-xs">
+            $ {truncate(command, 80)}
+          </code>
+          {result && <ExpandChevron open={expanded} className="ml-auto" />}
+        </button>
+        {command && (
+          <CopyButton
+            text={command}
+            label="Copy command"
+            className="text-gray-400 hover:bg-white/10 hover:text-white"
+          />
+        )}
+      </div>
       <Reveal open={Boolean(expanded && resultContent)}>
         <div className="max-h-40 overflow-auto border-border/50 border-t px-3 py-2">
           <pre className="whitespace-pre-wrap font-mono text-gray-300 text-xs">
