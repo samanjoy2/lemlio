@@ -1,17 +1,10 @@
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { type AppUpdate, checkAppUpdate } from "@/lib/app-update";
 import { open } from "@tauri-apps/plugin-shell";
 import { Button } from "./ui/button";
-type Update = {
-  available: boolean;
-  currentVersion: string;
-  latestVersion: string;
-  downloadUrl?: string;
-  releaseUrl: string;
-};
 export function AppUpdates() {
   const [checking, setChecking] = useState(false);
-  const [update, setUpdate] = useState<Update>();
+  const [update, setUpdate] = useState<AppUpdate>();
   const [error, setError] = useState("");
   return (
     <section
@@ -25,7 +18,7 @@ export function AppUpdates() {
           setChecking(true);
           setError("");
           try {
-            setUpdate(await invoke<Update>("check_app_update"));
+            setUpdate(await checkAppUpdate());
           } catch (e) {
             setError(String(e));
           } finally {
@@ -61,9 +54,10 @@ export function AppUpdates() {
         </p>
       )}
       <p className="text-muted-foreground text-xs">
+        Lemlio also looks for updates by itself and tells you when there is one.
         Download opens in your browser. Close Lemlio, then run the Windows
         installer or replace the app in Applications on Mac. Your projects,
-        settings, and Drive connection are kept.
+        settings, and backup connection are kept.
       </p>
     </section>
   );

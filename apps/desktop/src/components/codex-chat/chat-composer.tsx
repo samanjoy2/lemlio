@@ -21,6 +21,7 @@ import {
   FileCodeIcon,
   FileIcon,
   ImageIcon,
+  ImagePlusIcon,
   FileSpreadsheetIcon,
   PaperclipIcon,
   ZapIcon,
@@ -33,7 +34,9 @@ import {
 
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
-import { writeFile, mkdir, exists } from "@tauri-apps/plugin-fs";
+import { open as openFiles } from "@tauri-apps/plugin-dialog";
+
+import { readFile, writeFile, mkdir, exists } from "@tauri-apps/plugin-fs";
 
 import { join } from "@tauri-apps/api/path";
 
@@ -49,6 +52,15 @@ import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button
 
 import { cn } from "@/lib/utils";
 import { agentCommand } from "@/lib/agent-provider";
+import { capturePdfPage } from "@/lib/agent-screenshots";
+import {
+  chatImageFromFile,
+  IMAGE_EXTENSIONS,
+  isImageName,
+  MAX_CHAT_IMAGES,
+  shownLabel,
+  toChatImage,
+} from "@/lib/chat-images";
 import { useSettingsStore } from "@/stores/settings-store";
 
 import { SlashCommandPicker, type SlashCommand } from "./slash-command-picker";
@@ -131,6 +143,7 @@ export const ChatComposer: FC<{
   const [modelError, setModelError] = useState<string | null>(null);
 
   const provider = useSettingsStore((s) => s.agentProvider);
+  const voiceProvider = useSettingsStore((s) => s.voiceProvider);
 
   useEffect(() => {
     let disposed = false;
@@ -539,6 +552,25 @@ export const ChatComposer: FC<{
     }, 0);
   }, []);
 
+  const [captureError, setCaptureError] = useState<string | null>(null);
+
+  const pinFiles = useCallback((added: PinnedContext[]) => {
+    const all = [...pinnedContextsRef.current];
+    let pictures = all.filter((c) => c.imageDataUrl).length;
+    let left = 0;
+    for (const context of added) {
+      if (all.some((c) => c.label === context.label)) continue;
+      if (context.imageDataUrl && ++pictures > MAX_CHAT_IMAGES) left++;
+      else all.push(context);
+    }
+    setPinnedContexts(all);
+    setCaptureError(
+      left
+        ? `You can add up to ${MAX_CHAT_IMAGES} images to one message.`
+        : null,
+    );
+  }, []);
+
   // Handle file drops — guard against duplicate calls from stale HMR listeners
 
   const isProcessingDropRef = useRef(false);
@@ -570,7 +602,21 @@ export const ChatComposer: FC<{
           (f) => f.relativePath === relativePath,
         );
 
-        if (imported) {
+        if (imported && isImageName(relativePath)) {
+          newContexts.push({
+            label: `@${relativePath}`,
+            filePath: relativePath,
+            selectedText: `[Attached image: ${relativePath}]`,
+            imageDataUrl: await readFile(imported.absolutePath)
+              .then((bytes) => chatImageFromFile(bytes, relativePath))
+              .catch((error) => {
+                log.warn("Attached image cannot be shown", {
+                  error: String(error),
+                });
+                return undefined;
+              }),
+          });
+        } else if (imported) {
           const isText =
             imported.type === "tex" ||
             imported.type === "bib" ||
@@ -599,19 +645,7 @@ export const ChatComposer: FC<{
         }
       }
 
-      if (newContexts.length > 0) {
-        setPinnedContexts((prev) => {
-          // Deduplicate by label
-
-          const existingLabels = new Set(prev.map((c) => c.label));
-
-          const unique = newContexts.filter(
-            (c) => !existingLabels.has(c.label),
-          );
-
-          return [...prev, ...unique];
-        });
-      }
+      if (newContexts.length > 0) pinFiles(newContexts);
     } finally {
       isProcessingDropRef.current = false;
     }
@@ -740,6 +774,10 @@ export const ChatComposer: FC<{
             filePath: uniqueName,
 
             selectedText: content,
+
+            imageDataUrl: file.type.startsWith("image/")
+              ? await toChatImage(file).catch(() => undefined)
+              : undefined,
           });
         } catch (err) {
           log.error("Failed to save pasted file", {
@@ -755,20 +793,45 @@ export const ChatComposer: FC<{
 
         await refreshFiles();
 
-        setPinnedContexts((prev) => {
-          const existingLabels = new Set(prev.map((c) => c.label));
-
-          const unique = newContexts.filter(
-            (c) => !existingLabels.has(c.label),
-          );
-
-          return [...prev, ...unique];
-        });
+        pinFiles(newContexts);
       }
     },
 
-    [projectRoot, refreshFiles],
+    [projectRoot, refreshFiles, pinFiles],
   );
+
+  const addImages = useCallback(async () => {
+    setCaptureError(null);
+    try {
+      const chosen = await openFiles({
+        multiple: true,
+        title: "Add images",
+        filters: [{ name: "Images", extensions: IMAGE_EXTENSIONS }],
+      });
+      if (chosen) await handleFileDropRef.current(chosen);
+    } catch (err) {
+      setCaptureError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+  // The page is only captured when the user clicks the button.
+  const attachPdfPage = useCallback(async () => {
+    setCaptureError(null);
+    try {
+      const { dataUrl, page } = await capturePdfPage();
+      const label = `Screenshot: PDF page ${page}`;
+      setPinnedContexts((prev) => [
+        ...prev.filter((c) => c.label !== label),
+        {
+          label,
+          filePath: "",
+          selectedText: `[Image of PDF preview page ${page} attached]`,
+          imageDataUrl: dataUrl,
+        },
+      ]);
+    } catch (err) {
+      setCaptureError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
 
   const handleSend = useCallback(() => {
     const trimmed = input.trim();
@@ -776,8 +839,6 @@ export const ChatComposer: FC<{
     if (!trimmed || isStreaming || submissionDisabled) return;
 
     // Resolve slash commands: if input starts with /command, find the command and substitute $ARGUMENTS
-
-    // Explicitly direct Codex to read the selected skill's instructions.
 
     let finalPrompt = trimmed;
 
@@ -792,9 +853,7 @@ export const ChatComposer: FC<{
         (cmd) => cmd.full_command === `/${cmdName}` || cmd.name === cmdName,
       );
 
-      if (matched?.scope === "skill") {
-        finalPrompt = `Use the "${matched.name}" skill defined in "${matched.file_path}". Read its SKILL.md and follow it for this request.\n\n${args || "Help me get started with this skill."}`;
-      } else if (matched) {
+      if (matched) {
         finalPrompt = matched.content;
 
         if (matched.accepts_arguments && args) {
@@ -829,6 +888,14 @@ export const ChatComposer: FC<{
           filePath: pinnedContexts[0].filePath,
 
           selectedText: combinedText,
+          // Pictures are shown as pictures, not by their file name.
+          shownLabel: pinnedContexts
+            .filter((c) => !c.imageDataUrl)
+            .map((c) => shownLabel(c.label))
+            .join(", "),
+          images: pinnedContexts
+            .map((c) => c.imageDataUrl)
+            .filter((u): u is string => !!u),
         }),
       ).catch(() => {
         setInput(trimmed);
@@ -1231,7 +1298,7 @@ export const ChatComposer: FC<{
         >
           <div
             className={cn(
-              "flex w-full flex-col rounded-2xl border border-input bg-muted/30 transition-colors focus-within:border-ring focus-within:bg-background",
+              "flex w-full flex-col rounded-[22px] border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:border-primary/60 focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_16%,transparent),var(--shadow-md)]",
 
               isDragOver && "border-ring bg-accent/20",
             )}
@@ -1247,17 +1314,19 @@ export const ChatComposer: FC<{
                     >
                       <img
                         src={ctx.imageDataUrl}
-                        alt={ctx.label}
+                        alt={shownLabel(ctx.label)}
+                        title={shownLabel(ctx.label)}
                         className="block h-16 w-auto object-contain"
                       />
                       <button
+                        type="button"
                         aria-label="Remove attachment"
                         onClick={() =>
                           setPinnedContexts((prev) =>
                             prev.filter((_, idx) => idx !== i),
                           )
                         }
-                        className="absolute top-0.5 right-0.5 rounded-full bg-background/80 p-0.5 opacity-0 transition-opacity group-hover:opacity-100"
+                        className="absolute top-0.5 right-0.5 rounded-full bg-background/85 p-0.5 shadow-sm transition-colors hover:bg-background"
                       >
                         <XIcon className="size-3" />
                       </button>
@@ -1267,7 +1336,10 @@ export const ChatComposer: FC<{
                       key={`${ctx.label}-${i}`}
                       className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs"
                     >
-                      {ctx.label}
+                      {ctx.label.startsWith("@attachments/") && (
+                        <PaperclipIcon className="size-3" />
+                      )}
+                      {shownLabel(ctx.label)}
                       <button
                         aria-label="Remove context"
                         onClick={() =>
@@ -1332,15 +1404,34 @@ export const ChatComposer: FC<{
 
               <div className="flex items-center gap-1">
                 <TooltipIconButton
+                  tooltip="Add images"
+                  aria-label="Add images"
+                  className="text-muted-foreground"
+                  disabled={!projectRoot}
+                  onClick={() => void addImages()}
+                >
+                  <ImagePlusIcon size={16} />
+                </TooltipIconButton>
+                <TooltipIconButton
+                  tooltip="Attach the current PDF page"
+                  aria-label="Attach PDF page image"
+                  className="text-muted-foreground"
+                  onClick={() => void attachPdfPage()}
+                >
+                  <FileTextIcon size={16} />
+                </TooltipIconButton>
+                <TooltipIconButton
                   tooltip={
-                    navigator.userAgent.includes("Mac")
+                    navigator.userAgent.includes("Mac") &&
+                    voiceProvider !== "handy"
                       ? "Set up macOS Dictation"
                       : dictation.recording || dictation.starting
                         ? "Stop microphone"
                         : "Dictate a prompt"
                   }
                   aria-label={
-                    navigator.userAgent.includes("Mac")
+                    navigator.userAgent.includes("Mac") &&
+                    voiceProvider !== "handy"
                       ? "Set up macOS Dictation"
                       : dictation.recording || dictation.starting
                         ? "Stop microphone"
@@ -1352,7 +1443,10 @@ export const ChatComposer: FC<{
                       : "text-muted-foreground"
                   }
                   onClick={() => {
-                    if (navigator.userAgent.includes("Mac")) {
+                    if (
+                      navigator.userAgent.includes("Mac") &&
+                      voiceProvider !== "handy"
+                    ) {
                       window.dispatchEvent(
                         new CustomEvent("lemlio-open-settings", {
                           detail: "Voice",
@@ -1360,6 +1454,7 @@ export const ChatComposer: FC<{
                       );
                       return;
                     }
+                    textareaRef.current?.focus();
                     void (dictation.recording || dictation.starting
                       ? dictation.stop()
                       : dictation.start());
@@ -1391,14 +1486,26 @@ export const ChatComposer: FC<{
                 )}
               </div>
             </div>
+            {pinnedContexts.some((c) => c.imageDataUrl) && (
+              <p className="px-4 pb-1 text-muted-foreground text-xs">
+                The attached image will be sent to the AI with your message.
+              </p>
+            )}
+            {captureError && (
+              <p role="alert" className="px-4 pb-1 text-destructive text-xs">
+                {captureError}
+              </p>
+            )}
             {(dictation.recording || dictation.starting) && (
               <p
                 role="status"
                 className="px-4 pb-2 text-muted-foreground text-xs"
               >
-                {dictation.starting
-                  ? "Starting Windows dictation…"
-                  : "Listening · Review the text before sending"}
+                {voiceProvider === "handy"
+                  ? "Handy recording requested · Check Handy's indicator. Click again to transcribe; keep this prompt focused."
+                  : dictation.starting
+                    ? "Starting Windows dictation…"
+                    : "Listening · Review the text before sending"}
               </p>
             )}
             {dictation.error && (

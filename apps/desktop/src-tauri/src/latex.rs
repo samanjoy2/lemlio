@@ -94,7 +94,7 @@ fn has_real_errors(log: &str) -> bool {
         .any(|l| l.starts_with('!') || l.contains("Error:"))
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 enum TexEngine {
     Latex,
     XeLaTeX,
@@ -155,6 +155,32 @@ fn detect_bib_tool(content: &str) -> BibTool {
         }
     }
     BibTool::None
+}
+
+/// Tectonic cannot build every font: for example fonts that exist only as METAFONT
+/// sources (BangTeX, used for Bengali) have no usable metric or outline files.
+/// A full TeX installation can generate them, so these messages mean "try that".
+pub(crate) fn tectonic_font_gap(output: &str) -> bool {
+    let text = output.to_lowercase();
+    text.contains("unable to generate pk font")
+        || text.contains("could not locate a virtual/physical font")
+        || text.contains("cannot proceed without .vf or \"physical\" font")
+        || text.contains("not loadable: metric (tfm) file")
+}
+
+/// latexmk's refusal to run again because its record says the last run failed and
+/// no tracked file has changed since.
+pub(crate) fn latexmk_is_stuck(output: &str) -> bool {
+    output.contains("gave an error in previous invocation")
+        || output.contains("Nothing to do for")
+}
+
+/// The folder of an installed MiKTeX or TeX Live, if any, so an AI assistant can
+/// run its tools (pdflatex, mf, mpm, tlmgr) itself.
+pub(crate) fn system_tex_bin_dir() -> Option<PathBuf> {
+    find_texlive_binary("pdflatex")
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
 }
 
 /// Resolve an installed MiKTeX or TeX Live engine to its full path.
@@ -423,10 +449,17 @@ fn synctex_project_file(build_root: &Path, work_dir: &Path, file: &str) -> Strin
             _ => normalized.push(component.as_os_str()),
         }
     }
-    normalized
-        .strip_prefix(build_root)
-        .map(|path| path.to_string_lossy().replace('\\', "/"))
-        .unwrap_or(file)
+    if let Ok(path) = normalized.strip_prefix(build_root) {
+        return path.to_string_lossy().replace('\\', "/");
+    }
+    // The compiler may name the same folder differently: `/private/var` for
+    // `/var` on macOS, or another letter case on Windows.
+    if let (Ok(source), Ok(root)) = (normalized.canonicalize(), build_root.canonicalize()) {
+        if let Ok(path) = source.strip_prefix(&root) {
+            return path.to_string_lossy().replace('\\', "/");
+        }
+    }
+    file
 }
 
 // --- Thread priority ---
@@ -667,6 +700,66 @@ fn compile_with_texlive(
         engine_name,
         engine_path.display()
     );
+    if let Ok(latexmk) = find_texlive_binary("latexmk") {
+        let mode = match engine_name {
+            "pdflatex" => "-pdf",
+            "lualatex" => "-lualatex",
+            _ => "-xelatex",
+        };
+        let run = |force: bool| -> Result<std::process::Output, String> {
+            let mut cmd = std::process::Command::new(&latexmk);
+            cmd.arg(mode);
+            if force {
+                cmd.arg("-g");
+            }
+            cmd.args([
+                "-synctex=1",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-file-line-error",
+            ])
+            .arg(main_file)
+            .current_dir(work_dir)
+            .env("PATH", &env_path);
+            #[cfg(target_os = "windows")]
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            cmd.output()
+                .map_err(|e| format!("Cannot run latexmk: {e}"))
+        };
+        let text = |output: &std::process::Output| {
+            format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            )
+        };
+        // latexmk keeps a record of the last run next to the output. After a failed run
+        // it will not try again until a file it tracks changes, even when the cause was
+        // outside those files (a compiler choice, an installed package or font).
+        let forget_last_run = || {
+            let stem = Path::new(main_file)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("document");
+            for extension in ["fdb_latexmk", "fls"] {
+                let _ = std::fs::remove_file(work_dir.join(format!("{stem}.{extension}")));
+            }
+        };
+        let mut output = run(false)?;
+        if !output.status.success() && latexmk_is_stuck(&text(&output)) {
+            forget_last_run();
+            output = run(true)?;
+        }
+        if !output.status.success() {
+            // Leave no stale record: the next attempt must start fresh and show the real error.
+            forget_last_run();
+            return Err(format!(
+                "latexmk failed. Ensure Perl and the selected engine are installed.\n{}",
+                text(&output)
+            ));
+        }
+        return Ok(());
+    }
     let bib_tool = detect_bib_tool(tex_content);
 
     // Use "." as output-directory since current_dir is already work_dir.
@@ -810,14 +903,19 @@ struct SynctexNode {
     line: u32,
     h: f64, // PDF points
     v: f64, // PDF points
+    height: f64,
+    depth: f64,
 }
 
 /// Parse synctex data and find the source location closest to (target_x, target_y) on target_page.
+/// Only locations in inputs accepted by `is_source` count: packages and classes
+/// also leave records, and nobody can open those from the editor.
 fn parse_synctex_data(
     data: &str,
     target_page: u32,
     target_x: f64,
     target_y: f64,
+    is_source: impl Fn(&str) -> bool,
 ) -> Option<(String, u32, u32)> {
     let mut inputs: HashMap<u32, String> = HashMap::new();
     let mut magnification: f64 = 1000.0;
@@ -827,7 +925,23 @@ fn parse_synctex_data(
 
     let mut in_content = false;
     let mut on_target_page = false;
-    let mut nodes: Vec<SynctexNode> = Vec::new();
+    // The boxes around the current record: the top and bottom of a line of text
+    // (a horizontal box), or nothing for a vertical box.
+    let mut boxes: Vec<Option<(f64, f64)>> = Vec::new();
+    // The best match so far, among the records inside boxes and among the boxes
+    // themselves. A box carries the line where its paragraph ends, so boxes are
+    // used only for a page without anything better.
+    let mut best_inside: Option<(f64, u32, u32)> = None;
+    let mut best_box: Option<(f64, u32, u32)> = None;
+    let consider = |best: &mut Option<(f64, u32, u32)>, node: &SynctexNode, line: (f64, f64)| {
+        let dx = node.h - target_x;
+        // Being on the right line of text matters more than being near its records.
+        let dy = 20.0 * (line.0 - target_y).max(target_y - line.1).max(0.0);
+        let distance = dx * dx + dy * dy;
+        if best.is_none_or(|(nearest, _, _)| distance < nearest) {
+            *best = Some((distance, node.tag, node.line));
+        }
+    };
 
     for raw_line in data.lines() {
         let line = raw_line.trim();
@@ -839,7 +953,10 @@ fn parse_synctex_data(
             if let Some(rest) = line.strip_prefix("Input:") {
                 if let Some(colon_pos) = rest.find(':') {
                     if let Ok(tag) = rest[..colon_pos].parse::<u32>() {
-                        inputs.insert(tag, rest[colon_pos + 1..].to_string());
+                        let name = rest[colon_pos + 1..].trim();
+                        if !name.is_empty() && is_source(name) {
+                            inputs.insert(tag, name.to_string());
+                        }
                     }
                 }
             } else if let Some(rest) = line.strip_prefix("Magnification:") {
@@ -860,55 +977,71 @@ fn parse_synctex_data(
         if line.starts_with("Postamble:") {
             break;
         }
+        // LuaTeX and recent pdfTeX open some inputs after the page content has begun.
+        if let Some((tag, name)) = line
+            .strip_prefix("Input:")
+            .and_then(|rest| rest.split_once(':'))
+        {
+            if let Ok(tag) = tag.parse::<u32>() {
+                if !name.trim().is_empty() && is_source(name.trim()) {
+                    inputs.insert(tag, name.trim().to_string());
+                }
+            }
+            continue;
+        }
 
-        let first_byte = match line.as_bytes().first() {
-            Some(b) => *b,
-            None => continue,
+        let Some(kind) = line.as_bytes().first().copied() else {
+            continue;
         };
-        match first_byte {
-            b'{' => {
-                let page: u32 = line.get(1..).and_then(|s| s.parse().ok()).unwrap_or(0);
-                on_target_page = page == target_page;
+        if kind == b'{' {
+            let page: u32 = line.get(1..).and_then(|s| s.parse().ok()).unwrap_or(0);
+            on_target_page = page == target_page;
+            boxes.clear();
+            continue;
+        }
+        if kind == b'}' {
+            on_target_page = false;
+            continue;
+        }
+        if !on_target_page {
+            continue;
+        }
+        match kind {
+            b']' | b')' => {
+                boxes.pop();
             }
-            b'}' => {
-                on_target_page = false;
-            }
-            // Box/node records: [, (, h, v, k, x, g, $
-            b'[' | b'(' | b'h' | b'v' | b'k' | b'x' | b'g' | b'$' if on_target_page => {
+            // Box/node records: [, (, h, v, k, x, g, r, $
+            b'[' | b'(' | b'h' | b'v' | b'k' | b'x' | b'g' | b'r' | b'$' => {
                 // Convert synctex internal units to PDF points (bp)
                 // 1 TeX pt = 65536 sp; 1 inch = 72.27 TeX pt = 72 PDF bp
                 let factor = unit * magnification / (1000.0 * 65536.0) * 72.0 / 72.27;
-                if let Some(node) = line
+                let node = line
                     .get(1..)
-                    .and_then(|s| parse_synctex_node(s, factor, x_offset, y_offset))
-                {
-                    nodes.push(node);
+                    .and_then(|s| parse_synctex_node(s, factor, x_offset, y_offset));
+                let extent = node
+                    .as_ref()
+                    .map(|node| (node.v - node.height, node.v + node.depth));
+                if let Some(node) = node.filter(|node| inputs.contains_key(&node.tag)) {
+                    let own = extent.unwrap_or((node.v, node.v));
+                    if matches!(kind, b'[' | b'(') {
+                        consider(&mut best_box, &node, own);
+                    } else {
+                        let line = boxes.last().copied().flatten().unwrap_or(own);
+                        consider(&mut best_inside, &node, line);
+                    }
+                }
+                match kind {
+                    b'(' => boxes.push(extent),
+                    b'[' => boxes.push(None),
+                    _ => {}
                 }
             }
             _ => {}
         }
     }
 
-    if nodes.is_empty() {
-        return None;
-    }
-
-    // Find closest node to (target_x, target_y)
-    let mut best_idx = 0;
-    let mut best_dist = f64::MAX;
-    for (i, node) in nodes.iter().enumerate() {
-        let dx = node.h - target_x;
-        let dy = node.v - target_y;
-        let dist = dx * dx + dy * dy;
-        if dist < best_dist {
-            best_dist = dist;
-            best_idx = i;
-        }
-    }
-
-    let best = nodes.get(best_idx)?;
-    let filename = inputs.get(&best.tag)?.clone();
-    Some((filename, best.line, 0))
+    let (_, tag, line) = best_inside.or(best_box)?;
+    Some((inputs.get(&tag)?.clone(), line, 0))
 }
 
 /// Parse a synctex node record (after stripping the type character).
@@ -940,7 +1073,24 @@ fn parse_synctex_node(s: &str, factor: f64, x_offset: f64, y_offset: f64) -> Opt
     let h = h_raw as f64 * factor + x_offset;
     let v = v_raw as f64 * factor + y_offset;
 
-    Some(SynctexNode { tag, line, h, v })
+    // Width, height and depth, when the record has them.
+    let size: Vec<f64> = colon_parts
+        .get(2)
+        .map(|part| {
+            part.split(',')
+                .map(|value| value.parse::<i64>().unwrap_or(0) as f64 * factor)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(SynctexNode {
+        tag,
+        line,
+        h,
+        v,
+        height: size.get(1).copied().unwrap_or(0.0).max(0.0),
+        depth: size.get(2).copied().unwrap_or(0.0).max(0.0),
+    })
 }
 
 // --- Tauri Commands ---
@@ -983,6 +1133,52 @@ pub fn detect_texlive() -> TexliveStatus {
     }
 }
 
+/// Portable, explicit compiler choice. Stored with the project so backups carry it.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectCompiler {
+    #[default]
+    Default,
+    Tectonic,
+    Pdflatex,
+    Xelatex,
+    Lualatex,
+}
+
+#[tauri::command]
+pub fn project_compiler(
+    project_dir: String,
+    compiler: Option<ProjectCompiler>,
+) -> Result<ProjectCompiler, String> {
+    let root = std::fs::canonicalize(&project_dir).map_err(|e| e.to_string())?;
+    if !root.is_dir() {
+        return Err("Choose a project folder".into());
+    }
+    let path = root.join("lemlio-compiler.json");
+    if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("Compiler settings must be a regular project file".into());
+    }
+    if let Some(choice) = compiler {
+        let data = serde_json::to_vec_pretty(&choice).map_err(|e| e.to_string())?;
+        std::fs::write(path, data).map_err(|e| e.to_string())?;
+        return Ok(choice);
+    }
+    match std::fs::read(path) {
+        Ok(data) => {
+            serde_json::from_slice(&data).map_err(|e| format!("Invalid lemlio-compiler.json: {e}"))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectCompiler::Default),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn compiler_report(project_dir: String) -> Result<serde_json::Value, String> {
+    let root = persistent_build_dir(&project_dir);
+    let data = std::fs::read(root.join("lemlio-build-report.json")).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&data).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn compile_latex(
     state: tauri::State<'_, LatexCompilerState>,
@@ -1018,7 +1214,20 @@ pub(crate) async fn compile_project(
     };
     let _project_guard = project_lock.lock().await;
 
+    let profile = project_compiler(project_dir.clone(), None)?;
+    let use_texlive = match profile {
+        ProjectCompiler::Tectonic => false,
+        ProjectCompiler::Default => use_texlive,
+        _ => true,
+    };
     let t0 = std::time::Instant::now();
+    let original_root = std::fs::canonicalize(&project_dir).map_err(|e| e.to_string())?;
+    let original_main =
+        std::fs::canonicalize(original_root.join(&main_file)).map_err(|e| e.to_string())?;
+    if !original_main.starts_with(&original_root) {
+        return Err("The main file must stay inside the project".into());
+    }
+    let project_pdf = original_main.with_extension("pdf");
     let build_root = persistent_build_dir(&project_dir);
     let (work_dir, main_file) = compilation_directory(&build_root, &main_file)?;
 
@@ -1076,14 +1285,25 @@ pub(crate) async fn compile_project(
 
     // Detect TeX engine from magic comment
     let main_tex_content = std::fs::read_to_string(&main_tex_path).unwrap_or_default();
+    // Record package versions in the build log without changing project sources.
+    std::fs::write(&main_tex_path, format!("\\listfiles{}", main_tex_content))
+        .map_err(|e| format!("Cannot prepare compiler diagnostics: {e}"))?;
     crate::latex_compat::prepare_xcolor(&build_root, &main_tex_path)
         .map_err(|error| format!("Cannot prepare package options: {error}"))?;
     if !use_texlive {
         crate::eps::prepare(&std::fs::canonicalize(&build_root).map_err(|e| e.to_string())?)?;
     }
-    #[cfg(target_os = "macos")]
-    crate::fonts::prepare_mac(&main_tex_path)?;
-    let engine = detect_tex_engine(&main_tex_content);
+    crate::portable_fonts::prepare(&build_root, &main_tex_path)?;
+    let requested_engine = detect_tex_engine(&main_tex_content);
+    let engine = match profile {
+        ProjectCompiler::Pdflatex => Some(TexEngine::Latex),
+        ProjectCompiler::Xelatex => Some(TexEngine::XeLaTeX),
+        ProjectCompiler::Lualatex => Some(TexEngine::LuaLaTeX),
+        _ => requested_engine,
+    };
+    if !use_texlive && matches!(engine, Some(TexEngine::Latex) | Some(TexEngine::LuaLaTeX)) {
+        return Err("This document requests pdfLaTeX or LuaLaTeX. Tectonic uses XeTeX. Choose the matching engine in the project's compiler menu; install MiKTeX or TeX Live if needed.".into());
+    }
 
     // Save engine name before `engine` is moved into the spawn_blocking closure
     let engine_name_for_label = match &engine {
@@ -1107,18 +1327,7 @@ pub(crate) async fn compile_project(
         "Tectonic".to_string()
     };
 
-    if !use_texlive {
-        if let Some(TexEngine::LuaLaTeX) = engine {
-            return Err(
-                "Compilation failed\n\nThis document requires LuaLaTeX (% !TEX program = lualatex), \
-                 which is not supported. Prism uses a XeTeX-based engine (Tectonic). \
-                 Please switch to XeLaTeX or remove the magic comment."
-                    .to_string(),
-            );
-        }
-    }
-
-    let compile_result = if use_texlive {
+    let mut compile_result = if use_texlive {
         let work_dir_clone = work_dir.clone();
         let main_file_clone = main_file.clone();
         let result = tokio::task::spawn_blocking(move || {
@@ -1195,6 +1404,7 @@ pub(crate) async fn compile_project(
                 retry_result.is_ok(),
                 pdf_path_clone.exists()
             );
+            compile_result = retry_result;
         }
     }
 
@@ -1204,19 +1414,76 @@ pub(crate) async fn compile_project(
         builds.insert(
             project_dir.clone(),
             BuildInfo {
-                build_root,
+                build_root: build_root.clone(),
                 work_dir: work_dir.clone(),
                 main_file_name: main_file_name.clone(),
             },
         );
     }
 
-    if pdf_path.exists() {
+    if pdf_path.exists() && compile_result.is_ok() {
+        let log_content = std::fs::read_to_string(&log_path).unwrap_or_default();
+        let warnings: Vec<_> = log_content
+            .lines()
+            .filter(|line| {
+                let line = line.to_lowercase();
+                (line.contains("font") && (line.contains("substitut") || line.contains("warning")))
+                    || line.contains("missing character")
+            })
+            .take(30)
+            .collect();
+        let binary = if use_texlive {
+            find_texlive_binary(engine_name_for_label).ok()
+        } else {
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            {
+                tectonic_binary().ok()
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            {
+                None
+            }
+        };
+        let version = binary.as_ref().and_then(|binary| {
+            let mut cmd = std::process::Command::new(binary);
+            cmd.arg("--version");
+            #[cfg(target_os = "windows")]
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            cmd.output().ok().map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .take(3)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+        });
+        let font_log: Vec<_> = log_content
+            .lines()
+            .filter(|l| {
+                l.contains(".otf") || l.contains(".ttf") || l.contains(".sty") || l.contains(".cls")
+            })
+            .take(200)
+            .collect();
+        let report = serde_json::json!({"backend": backend_label, "version": version,
+            "binary": binary, "mainFile": main_file, "profile": profile,
+            "warnings": warnings, "fontAndPackageLog": font_log,
+            "portableFonts": crate::portable_fonts::inventory(&work_dir),
+            "note": "Diagnostic record; matching fonts and package versions are required to reproduce layout."});
+        std::fs::write(
+            build_root.join("lemlio-build-report.json"),
+            serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("Could not save compiler report: {e}"))?;
+        if !warnings.is_empty() {
+            let _ = std::fs::remove_file(&pdf_path);
+            return Err(format!("Compilation stopped: fonts were substituted or glyphs were missing. Include the exact font files, or select the document's original engine (for example, pdfLaTeX for a legacy fontenc template), then recompile.\n{}", warnings.join("\n")));
+        }
         let pdf_path_clone = pdf_path.clone();
         let pdf_bytes = tokio::task::spawn_blocking(move || std::fs::read(&pdf_path_clone))
             .await
             .map_err(|e| format!("PDF read task panicked: {}", e))?
             .map_err(|e| format!("Failed to read PDF: {}", e))?;
+        save_project_pdf(&project_pdf, &pdf_bytes)?;
         eprintln!(
             "[latex] +{:.0}ms total (reuse={}, backend={}) pdf_size={}KB",
             t0.elapsed().as_millis(),
@@ -1252,61 +1519,107 @@ pub(crate) async fn compile_project(
         } else {
             details
         };
+        if !use_texlive && (tectonic_font_gap(&msg) || tectonic_font_gap(&log_content)) {
+            return Err(format!("Tectonic cannot build a required font. Select the document's matching pdfLaTeX, XeLaTeX, or LuaLaTeX engine from the PDF toolbar and install MiKTeX or TeX Live if needed. Lemlio has not substituted the font or switched engines.\n{msg}"));
+        }
         Err(format!("Compilation failed ({})\n\n{}", backend_label, msg))
     }
 }
 
+fn save_project_pdf(destination: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    if std::fs::symlink_metadata(destination).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("Cannot replace a PDF symlink; choose a regular project output file".into());
+    }
+    let mut output =
+        tempfile::NamedTempFile::new_in(destination.parent().ok_or("Invalid PDF path")?)
+            .map_err(|e| e.to_string())?;
+    output.write_all(bytes).map_err(|e| e.to_string())?;
+    output.as_file().sync_all().map_err(|e| e.to_string())?;
+    output.persist(destination).map_err(|e| format!("Compiled successfully, but could not update {}: {}. Close any external PDF reader locking this file and retry.", destination.display(), e.error))?;
+    Ok(())
+}
+
+/// The source location behind a point of the compiled PDF. `main_file` names the
+/// document on screen, so this also works for a PDF compiled before Lemlio was
+/// restarted; without it the project's latest compile of this run is used.
 #[tauri::command]
 pub async fn synctex_edit(
     state: tauri::State<'_, LatexCompilerState>,
     project_dir: String,
+    main_file: Option<String>,
     page: u32,
     x: f64,
     y: f64,
 ) -> Result<SynctexResult, String> {
-    let builds = state.last_builds.lock().await;
-    let build = builds
-        .get(&project_dir)
-        .ok_or("No build found for this project")?;
+    let (build_root, work_dir, name) = match main_file {
+        Some(main_file) => {
+            let build_root = persistent_build_dir(&project_dir);
+            let (work_dir, file) = compilation_directory(&build_root, &main_file)?;
+            let name = Path::new(&file)
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .ok_or("Invalid main TeX filename")?
+                .to_string();
+            (build_root, work_dir, name)
+        }
+        None => {
+            let builds = state.last_builds.lock().await;
+            let build = builds
+                .get(&project_dir)
+                .ok_or("No build found for this project")?;
+            (
+                build.build_root.clone(),
+                build.work_dir.clone(),
+                build.main_file_name.clone(),
+            )
+        }
+    };
+    locate_source(build_root, work_dir, name, page, x, y).await
+}
 
-    let synctex_gz = build
-        .work_dir
-        .join(format!("{}.synctex.gz", build.main_file_name));
-    let synctex_plain = build
-        .work_dir
-        .join(format!("{}.synctex", build.main_file_name));
-
-    let work_dir = build.work_dir.clone();
-    let build_root = build.build_root.clone();
-    drop(builds); // Release lock before I/O
+async fn locate_source(
+    build_root: PathBuf,
+    work_dir: PathBuf,
+    name: String,
+    page: u32,
+    x: f64,
+    y: f64,
+) -> Result<SynctexResult, String> {
+    let synctex_gz = work_dir.join(format!("{name}.synctex.gz"));
+    let synctex_plain = work_dir.join(format!("{name}.synctex"));
 
     // Read, decompress, and parse synctex data (blocking I/O + CPU work → offload)
-    let (file, line, column) = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let synctex_data = if synctex_gz.exists() {
             let compressed = std::fs::read(&synctex_gz)
                 .map_err(|e| format!("Failed to read synctex.gz: {}", e))?;
             let mut decoder = flate2::read::GzDecoder::new(&compressed[..]);
-            let mut data = String::new();
+            // File names may be in the system's own encoding.
+            let mut data = Vec::new();
             decoder
-                .read_to_string(&mut data)
+                .read_to_end(&mut data)
                 .map_err(|e| format!("Failed to decompress synctex: {}", e))?;
-            Ok::<_, String>(data)
+            Ok::<_, String>(String::from_utf8_lossy(&data).into_owned())
         } else if synctex_plain.exists() {
-            std::fs::read_to_string(&synctex_plain)
+            std::fs::read(&synctex_plain)
+                .map(|data| String::from_utf8_lossy(&data).into_owned())
                 .map_err(|e| format!("Failed to read synctex: {}", e))
         } else {
             Err("No synctex data found. Recompile with synctex enabled.".to_string())
         }?;
 
-        parse_synctex_data(&synctex_data, page, x, y)
-            .ok_or_else(|| "Could not resolve source location".to_string())
+        let in_project = |file: &str| {
+            let file = synctex_project_file(&build_root, &work_dir, file);
+            !Path::new(&file).is_absolute() && !file.starts_with('/') && !file.starts_with("../")
+        };
+        let (file, line, column) = parse_synctex_data(&synctex_data, page, x, y, in_project)
+            .ok_or("Could not resolve source location")?;
+        let file = synctex_project_file(&build_root, &work_dir, &file);
+        Ok(SynctexResult { file, line, column })
     })
     .await
-    .map_err(|e| format!("Synctex task panicked: {}", e))??;
-
-    let file = synctex_project_file(&build_root, &work_dir, &file);
-
-    Ok(SynctexResult { file, line, column })
+    .map_err(|e| format!("Synctex task panicked: {}", e))?
 }
 
 /// Clear in-memory build state on app exit.
@@ -1319,6 +1632,111 @@ pub async fn cleanup_all_builds(state: &LatexCompilerState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn successful_pdf_save_replaces_the_existing_project_copy() {
+        let temp = tempfile::tempdir().unwrap();
+        let destination = temp.path().join("paper.pdf");
+        std::fs::write(&destination, b"old PDF").unwrap();
+        save_project_pdf(&destination, b"%PDF-new").unwrap();
+        assert_eq!(std::fs::read(destination).unwrap(), b"%PDF-new");
+    }
+
+    #[test]
+    fn compiler_choice_is_portable_and_invalid_choices_are_not_silently_ignored() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().to_string_lossy().to_string();
+        assert!(matches!(
+            project_compiler(path.clone(), None).unwrap(),
+            ProjectCompiler::Default
+        ));
+        for choice in [
+            ProjectCompiler::Tectonic,
+            ProjectCompiler::Pdflatex,
+            ProjectCompiler::Xelatex,
+            ProjectCompiler::Lualatex,
+        ] {
+            let encoded = serde_json::to_string(&choice).unwrap();
+            project_compiler(path.clone(), Some(choice)).unwrap();
+            assert_eq!(
+                serde_json::to_string(&project_compiler(path.clone(), None).unwrap()).unwrap(),
+                encoded
+            );
+        }
+        std::fs::write(
+            temp.path().join("lemlio-compiler.json"),
+            "\"unknown-engine\"",
+        )
+        .unwrap();
+        assert!(project_compiler(path, None)
+            .unwrap_err()
+            .contains("Invalid lemlio-compiler.json"));
+    }
+
+    #[tokio::test]
+    async fn tectonic_does_not_silently_ignore_requested_pdftex_or_luatex() {
+        for engine in ["pdflatex", "lualatex"] {
+            let temp = tempfile::tempdir().unwrap();
+            std::fs::write(temp.path().join("main.tex"), format!("% !TEX program = {engine}\n\\documentclass{{article}}\n\\begin{{document}}Test\\end{{document}}" )).unwrap();
+            let error = compile_project(
+                &LatexCompilerState::default(),
+                temp.path().to_string_lossy().into(),
+                "main.tex".into(),
+                false,
+            )
+            .await
+            .unwrap_err();
+            assert!(error.contains("Choose the matching engine"), "{error}");
+        }
+    }
+
+    #[test]
+    fn latexmk_refusing_to_rerun_is_recognised() {
+        assert!(latexmk_is_stuck(
+            "Latexmk: Nothing to do for 'main.tex'.\npdflatex: gave an error in previous invocation of latexmk."
+        ));
+        assert!(!latexmk_is_stuck("! Undefined control sequence.\nl.3 \\undefinedcommand"));
+    }
+
+    #[test]
+    #[ignore = "needs MiKTeX or TeX Live with latexmk installed"]
+    fn a_failed_latexmk_run_does_not_leave_the_next_one_stuck() {
+        if find_texlive_binary("latexmk").is_err() {
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            temp.path().join("main.tex"),
+            "\\documentclass{article}\n\\begin{document}\n\\undefinedcommand\n\\end{document}\n",
+        )
+        .unwrap();
+        for attempt in 1..=3 {
+            let error = compile_with_texlive(temp.path(), "main.tex", Some(TexEngine::Latex), "")
+                .unwrap_err();
+            assert!(
+                !error.contains("gave an error in previous invocation"),
+                "attempt {attempt} was stuck:\n{error}"
+            );
+            assert!(
+                error.contains("Undefined control sequence"),
+                "attempt {attempt} did not show the real error:\n{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn tectonic_font_gaps_are_recognised_and_ordinary_errors_are_not() {
+        assert!(tectonic_font_gap(
+            "warning: Tectonic unable to generate PK font \"bang10\" (dpi 600) on-the-fly"
+        ));
+        assert!(tectonic_font_gap(
+            "caused by: Cannot proceed without .vf or \"physical\" font for PDF output..."
+        ));
+        assert!(tectonic_font_gap(
+            "Font \\x=bang10 at 10pt not loadable: Metric (TFM) file not found"
+        ));
+        assert!(!tectonic_font_gap("! Undefined control sequence."));
+        assert!(!tectonic_font_gap("LaTeX Warning: File `a.pdf' not found"));
+    }
 
     // --- detect_bib_tool ---
 
@@ -1549,7 +1967,7 @@ h1,5,0:1000,2000:500,100,0
 }1
 Postamble:
 ";
-        let result = parse_synctex_data(data, 1, 50.0, 50.0);
+        let result = parse_synctex_data(data, 1, 50.0, 50.0, |_| true);
         assert!(result.is_some());
         let (file, line, _col) = result.unwrap();
         assert_eq!(file, "./main.tex");
@@ -1571,7 +1989,7 @@ h1,5,0:1000,2000
 Postamble:
 ";
         // Looking for page 2 but data only has page 1
-        let result = parse_synctex_data(data, 2, 50.0, 50.0);
+        let result = parse_synctex_data(data, 2, 50.0, 50.0, |_| true);
         assert!(result.is_none());
     }
 
@@ -1591,7 +2009,7 @@ h1,20,0:100000000,100000000
 Postamble:
 ";
         // (0, 0) is closer to the first node
-        let result = parse_synctex_data(data, 1, 0.0, 0.0);
+        let result = parse_synctex_data(data, 1, 0.0, 0.0, |_| true);
         assert!(result.is_some());
         let (_, line, _) = result.unwrap();
         assert_eq!(line, 10);
@@ -1599,8 +2017,58 @@ Postamble:
 
     #[test]
     fn test_parse_synctex_data_empty() {
-        let result = parse_synctex_data("", 1, 0.0, 0.0);
+        let result = parse_synctex_data("", 1, 0.0, 0.0, |_| true);
         assert!(result.is_none());
+    }
+
+    #[test]
+    fn a_click_finds_the_line_of_text_and_ignores_packages() {
+        // Two lines of one paragraph (source lines 7 and 8) whose boxes both carry
+        // the paragraph's last line, plus a record left by a package on top.
+        let data = "\
+Input:1:./main.tex
+Input:2:
+Input:3:/texmf/article.cls
+Magnification:1000
+Unit:65781
+Content:
+{1
+[1,9:0,0:400,700,0
+(1,9:100,100:300,8,2
+g1,7:150,100
+g1,7:300,100
+)
+(1,9:100,112:300,8,2
+g1,8:120,112
+g3,55:200,112
+g2,1:200,112
+)
+]
+}1
+Postamble:
+";
+        let at = |x, y| parse_synctex_data(data, 1, x, y, |name| name.starts_with("./"));
+        assert_eq!(at(200.0, 97.0).unwrap(), ("./main.tex".into(), 7, 0));
+        assert_eq!(at(200.0, 109.0).unwrap(), ("./main.tex".into(), 8, 0));
+    }
+
+    /// Compiles a real document: `cargo test real_documents -- --ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn real_documents_resolve_to_their_source() {
+        let build = std::env::var("LEMLIO_SYNCTEX_DIR").unwrap();
+        let build = PathBuf::from(build);
+        let page_points = std::env::var("LEMLIO_SYNCTEX_POINTS").unwrap();
+        for point in page_points.split(';') {
+            let v: Vec<f64> = point.split(',').map(|n| n.parse().unwrap()).collect();
+            let name = std::env::var("LEMLIO_SYNCTEX_NAME").unwrap();
+            let found =
+                locate_source(build.clone(), build.clone(), name, v[0] as u32, v[1], v[2]).await;
+            match found {
+                Ok(at) => println!("{point} -> {}:{}", at.file, at.line),
+                Err(error) => println!("{point} -> {error}"),
+            }
+        }
     }
 
     // --- extract_error_lines additional edge cases ---
@@ -1666,7 +2134,7 @@ h2,15,0:500,500
 }1
 Postamble:
 ";
-        let result = parse_synctex_data(data, 1, 0.0, 0.0);
+        let result = parse_synctex_data(data, 1, 0.0, 0.0, |_| true);
         assert!(result.is_some());
         let (file, line, _) = result.unwrap();
         assert_eq!(file, "./chapter1.tex");
@@ -1690,7 +2158,7 @@ h1,25,0:200,200
 }2
 Postamble:
 ";
-        let result = parse_synctex_data(data, 2, 200.0, 200.0);
+        let result = parse_synctex_data(data, 2, 200.0, 200.0, |_| true);
         assert!(result.is_some());
         let (_, line, _) = result.unwrap();
         assert_eq!(line, 25);

@@ -7,9 +7,12 @@ import { WindowHeader } from "@/components/window-header";
 import { AppContextMenu } from "@/components/app-context-menu";
 import { CloneProjectDialog } from "@/components/clone-project-dialog";
 import { DeleteProjectDialog } from "@/components/delete-project-dialog";
+import { UpdatePrompt } from "@/components/update-prompt";
 import { CloseConfirmation } from "@/components/close-confirmation";
 import { DriveRestoreDialog } from "@/components/drive-restore-dialog";
+import { ExternalLinkDialog } from "@/components/workspace/preview/external-link-dialog";
 import { ErrorBoundary } from "react-error-boundary";
+import { MotionConfig } from "motion/react";
 import { Toaster } from "@/components/ui/sonner";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 
@@ -17,11 +20,12 @@ import { useDocumentStore } from "@/stores/document-store";
 import { useCodexChatStore } from "@/stores/codex-chat-store";
 import { ProjectPicker } from "@/components/project-picker";
 import { useDriveBackup } from "@/hooks/use-drive-backup";
+import { useAppearance } from "@/lib/appearance";
+import { checkTemplateUpdatesInBackground } from "@/lib/templates";
 import { WorkspaceLayout } from "@/components/workspace/workspace-layout";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useUvSetupStore } from "@/stores/uv-setup-store";
 import { ErrorFallback } from "@/components/error-fallback";
 import { createLogger } from "@/lib/debug/logger";
 
@@ -45,23 +49,6 @@ function WorkspaceWithCodex() {
     }
   }, [projectRoot]);
 
-  // Auto-setup Python venv when project opens
-  useEffect(() => {
-    if (!initialized || !projectRoot) return;
-    const uvStore = useUvSetupStore.getState();
-    uvStore
-      .checkStatus()
-      .then(() => {
-        const { status } = useUvSetupStore.getState();
-        if (status === "ready") {
-          return uvStore.setupVenv(projectRoot);
-        }
-      })
-      .catch((err) => {
-        log.error("Failed to setup Python venv", { error: String(err) });
-      });
-  }, [initialized, projectRoot]);
-
   // Consume pending initial prompt from project wizard
   useEffect(() => {
     if (!initialized) return;
@@ -79,6 +66,8 @@ function WorkspaceWithCodex() {
 }
 
 export function App({ onReady }: { onReady?: () => void }) {
+  useAppearance();
+  useEffect(() => checkTemplateUpdatesInBackground(), []);
   useDriveBackup();
   useCollaboration();
   const projectRoot = useDocumentStore((s) => s.projectRoot);
@@ -102,65 +91,70 @@ export function App({ onReady }: { onReady?: () => void }) {
   return (
     <ErrorBoundary FallbackComponent={ErrorFallback}>
       <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
-        <TooltipProvider>
-          {/* Global macOS titlebar drag region — sits above all content */}
-          <div
-            data-tauri-drag-region
-            className="fixed inset-x-0 top-0 z-[9999] h-[var(--titlebar-height)]"
-          />
-          <AppContextMenu>
-            <div className="flex h-full min-h-0 flex-col">
-              <WindowHeader />
-              <div className="min-h-0 flex-1">
-                {activeGroupId ? (
-                  <ProjectGroupWorkspace>
-                    {projectRoot ? <WorkspaceWithCodex /> : null}
-                  </ProjectGroupWorkspace>
-                ) : projectRoot ? (
-                  <WorkspaceWithCodex />
-                ) : (
-                  <ProjectPicker />
-                )}
-              </div>
-            </div>
-          </AppContextMenu>
-          <DeleteProjectDialog />
-          <CloneProjectDialog />
-          <CollaborationDialog />
-          <CloseConfirmation />
-          <DriveRestoreDialog />
-          {showDebug && (
-            <div className="fixed inset-0 z-[9998] flex items-end justify-center">
-              <div
-                className="absolute inset-0 bg-black/20"
-                onClick={() => setShowDebug(false)}
-              />
-              <div className="relative h-[60vh] w-full border-border border-t bg-background shadow-lg">
-                <div className="flex h-8 items-center justify-between border-border border-b bg-muted/50 px-3">
-                  <span className="font-medium text-xs">Debug Panel</span>
-                  <button
-                    className="text-muted-foreground text-xs hover:text-foreground"
-                    onClick={() => setShowDebug(false)}
-                  >
-                    Close (Ctrl+Shift+D)
-                  </button>
-                </div>
-                <div className="h-[calc(60vh-2rem)] overflow-auto">
-                  <Suspense
-                    fallback={
-                      <div className="p-4 text-muted-foreground text-sm">
-                        Loading...
-                      </div>
-                    }
-                  >
-                    <LazyDebugPage />
-                  </Suspense>
+        <MotionConfig reducedMotion="user">
+          <TooltipProvider>
+            <AppContextMenu>
+              <div className="flex h-full min-h-0 flex-col">
+                <WindowHeader />
+                <div className="min-h-0 flex-1">
+                  {activeGroupId ? (
+                    <div key="group" className="arrive-view h-full">
+                      <ProjectGroupWorkspace>
+                        {projectRoot ? <WorkspaceWithCodex /> : null}
+                      </ProjectGroupWorkspace>
+                    </div>
+                  ) : projectRoot ? (
+                    <div key="project" className="arrive-view h-full">
+                      <WorkspaceWithCodex />
+                    </div>
+                  ) : (
+                    <div key="home" className="arrive-view h-full">
+                      <ProjectPicker />
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-          )}
-          <Toaster />
-        </TooltipProvider>
+            </AppContextMenu>
+            <DeleteProjectDialog />
+            <CloneProjectDialog />
+            <CollaborationDialog />
+            <UpdatePrompt />
+            <CloseConfirmation />
+            <DriveRestoreDialog />
+            <ExternalLinkDialog />
+            {showDebug && (
+              <div className="fixed inset-0 z-[9998] flex items-end justify-center">
+                <div
+                  className="absolute inset-0 bg-black/20"
+                  onClick={() => setShowDebug(false)}
+                />
+                <div className="relative h-[60vh] w-full border-border border-t bg-background shadow-lg">
+                  <div className="flex h-8 items-center justify-between border-border border-b bg-muted/50 px-3">
+                    <span className="font-medium text-xs">Debug Panel</span>
+                    <button
+                      className="text-muted-foreground text-xs hover:text-foreground"
+                      onClick={() => setShowDebug(false)}
+                    >
+                      Close (Ctrl+Shift+D)
+                    </button>
+                  </div>
+                  <div className="h-[calc(60vh-2rem)] overflow-auto">
+                    <Suspense
+                      fallback={
+                        <div className="p-4 text-muted-foreground text-sm">
+                          Loading...
+                        </div>
+                      }
+                    >
+                      <LazyDebugPage />
+                    </Suspense>
+                  </div>
+                </div>
+              </div>
+            )}
+            <Toaster />
+          </TooltipProvider>
+        </MotionConfig>
       </ThemeProvider>
     </ErrorBoundary>
   );

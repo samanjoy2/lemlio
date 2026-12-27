@@ -1,26 +1,89 @@
+mod activity;
+mod agent_shims;
+mod backup_store;
 mod claude;
 mod codex;
 mod collaboration;
 mod drive;
 mod drive_receipts;
+mod drive_retention;
 mod drive_sync;
+mod dropbox;
 mod eps;
 mod fonts;
 mod history;
 mod latex;
 mod latex_compat;
+#[cfg(any(target_os = "macos", test))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod mac_keychain;
+mod portable_fonts;
 mod previews;
 mod project_delete;
 mod projects;
-mod skills;
+mod remote;
 mod slash_commands;
 mod speech;
+mod handy;
+mod templates;
+mod tools;
+mod tool_runtime;
+pub fn setup_tools_runtime_headless() -> Result<(), String> {
+    let root = dirs::data_dir().ok_or("Cannot locate Lemlio data")?.join("com.lemlio.desktop/tools");
+    tauri::async_runtime::block_on(tool_runtime::initialize(&root, true))
+}
+pub fn run_tool_headless(project: String, id: String, arguments: Vec<String>) -> Result<serde_json::Value, String> {
+    let root = dirs::data_dir().ok_or("Cannot locate Lemlio data")?.join("com.lemlio.desktop/tools");
+    tauri::async_runtime::block_on(tools::run_at(&root, project, id, arguments))
+}
 mod updates;
 mod uv;
 
 use std::path::Path;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_fs::FsExt;
+
+/// Whether a page may load in Lemlio's own windows. A website must not: it would
+/// take the place of the app, with no way back. Links open in the browser.
+fn stays_in_app(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "http" | "https" => url.host_str().is_some_and(|host| {
+            host == "tauri.localhost"
+                || host == "asset.localhost"
+                || (cfg!(debug_assertions) && (host == "localhost" || host == "127.0.0.1"))
+        }),
+        "tauri" | "asset" | "about" | "blob" | "data" => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::stays_in_app;
+
+    #[test]
+    fn websites_never_replace_the_app() {
+        let allowed = |url: &str| stays_in_app(&tauri::Url::parse(url).unwrap());
+        for own in [
+            "http://tauri.localhost/",
+            "https://tauri.localhost/index.html?debug=1",
+            "tauri://localhost",
+            "about:blank",
+            "blob:http://tauri.localhost/1",
+        ] {
+            assert!(allowed(own), "{own}");
+        }
+        for other in [
+            "https://example.com/paper",
+            "http://tauri.localhost.example.com/",
+            "https://example.com/?u=tauri.localhost",
+            "file:///C:/Windows/win.ini",
+            "mailto:a@example.com",
+        ] {
+            assert!(!allowed(other), "{other}");
+        }
+    }
+}
 
 /// Entry point for the `--tectonic-compile` subprocess mode.
 /// Runs tectonic compilation in an isolated process so that C-level global state
@@ -33,8 +96,8 @@ pub fn system_tex_compile_subprocess(work_dir: &Path, main_file: &str) -> Result
     latex::compile_with_system_tex(work_dir, main_file)
 }
 
-pub fn configure_drive_client(path: &Path) -> Result<(), String> {
-    drive::configure_client(path)
+pub fn set_backup_folder(path: &Path) -> Result<String, String> {
+    drive::set_backup_folder(path)
 }
 pub fn clear_drive_setup() -> Result<(), String> {
     drive::clear_local_setup()
@@ -269,7 +332,7 @@ fn create_new_window(app: tauri::AppHandle) -> Result<(), String> {
     {
         builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .traffic_light_position(tauri::LogicalPosition::new(12.0, 12.0));
+            .traffic_light_position(tauri::LogicalPosition::new(14.0, 19.0));
     }
 
     builder
@@ -418,6 +481,11 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("stay-in-app")
+                .on_navigation(|_, url| stays_in_app(url))
+                .build(),
+        )
         .manage(codex::CodexProcessState::default())
         .manage(claude::ClaudeProcessState::default())
         .manage(latex::LatexCompilerState::default())
@@ -448,6 +516,7 @@ pub fn run() {
             create_new_window,
             startup_settings_tab,
             updates::check_app_update,
+            activity::project_activity,
             allow_project_directory,
             detect_editors,
             open_in_editor,
@@ -474,6 +543,8 @@ pub fn run() {
             latex::open_compiled_pdf,
             latex::synctex_edit,
             latex::detect_texlive,
+            latex::project_compiler,
+            latex::compiler_report,
             codex::check_codex_status,
             codex::login_codex,
             codex::execute_codex_code,
@@ -492,15 +563,27 @@ pub fn run() {
             claude::cancel_claude_execution,
             claude::list_claude_sessions,
             claude::load_claude_session_history,
+            templates::template_packs,
+            templates::template_check_updates,
+            templates::template_install,
+            templates::template_create_project,
             projects::list_imported_projects,
-            drive::drive_configure,
             drive::drive_status,
-            drive::drive_connect,
+            drive::drive_dropbox_connect,
+            drive::drive_dropbox_connect_manual,
+            drive::drive_dropbox_submit_code,
             drive::drive_cancel,
+            drive::drive_set_app_key,
+            drive::drive_detect_folders,
+            drive::drive_set_folder,
             drive::drive_disconnect,
+            drive::drive_use_cloud_version,
+            drive::drive_link_project,
             drive::drive_backup_project,
             drive::drive_collaboration_updates,
             drive::drive_reset_backups,
+            drive::drive_cleanup_preview,
+            drive::drive_cleanup_project,
             drive::drive_project_revision,
             drive::drive_list_backups,
             drive::drive_restore_project,
@@ -530,22 +613,21 @@ pub fn run() {
             slash_commands::slash_command_get,
             slash_commands::slash_command_save,
             slash_commands::slash_command_delete,
-            skills::install_scientific_skills,
-            skills::install_scientific_skills_global,
-            skills::check_skills_installed,
-            skills::list_installed_skills,
-            skills::uninstall_scientific_skills,
-            skills::get_skill_categories,
-            skills::get_skill_content,
             uv::check_uv_status,
             speech::speech_start,
             speech::check_speech_status,
             speech::speech_stop,
             speech::open_speech_settings,
+            handy::check_handy_status,
+            handy::handy_control,
             uv::install_uv,
-            uv::setup_project_venv,
-            uv::uv_add_packages,
-            uv::uv_run_command,
+            tools::tools_list,
+            tools::tools_runtime_setup,
+            tools::tools_run,
+            tools::tools_preview,
+            tools::tools_install,
+            tools::tools_set_enabled,
+            tools::tools_remove,
             get_system_info,
             open_debug_window,
         ])

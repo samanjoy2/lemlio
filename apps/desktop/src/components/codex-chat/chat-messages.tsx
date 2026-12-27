@@ -1,3 +1,4 @@
+import { PermissionCard } from "./permission-card";
 import { type FC, memo, useEffect, useMemo, useRef } from "react";
 import { AlertCircleIcon } from "lucide-react";
 import {
@@ -5,6 +6,7 @@ import {
   type CodexStreamMessage,
   type ContentBlock,
 } from "@/stores/codex-chat-store";
+import { CopyButton } from "@/components/ui/copy-button";
 import { MarkdownRenderer } from "./markdown-renderer";
 import { ThinkingWidget, ToolWidget } from "./tool-widgets";
 
@@ -69,7 +71,18 @@ export const ChatMessages: FC = () => {
 
   // Auto-scroll to bottom (only if user hasn't scrolled up)
   useEffect(() => {
-    if (shouldAutoScrollRef.current && viewportRef.current) {
+    // A message the user just sent is always shown, even after scrolling up.
+    if (displayMessages[displayMessages.length - 1]?.type === "user") {
+      shouldAutoScrollRef.current = true;
+      userHasScrolledRef.current = false;
+    }
+    // Do not move the text away while the user is selecting some of it.
+    const selection = window.getSelection();
+    const selecting =
+      selection &&
+      !selection.isCollapsed &&
+      viewportRef.current?.contains(selection.anchorNode);
+    if (shouldAutoScrollRef.current && viewportRef.current && !selecting) {
       viewportRef.current.scrollTo({
         top: viewportRef.current.scrollHeight,
         behavior: "smooth",
@@ -103,7 +116,7 @@ export const ChatMessages: FC = () => {
     <div
       ref={viewportRef}
       onScroll={handleScroll}
-      className="absolute inset-0 overflow-y-auto scroll-smooth px-4 py-2"
+      className="chat-text absolute inset-0 overflow-y-auto scroll-smooth px-4 py-2"
     >
       {displayMessages.length === 0 && !isStreaming && (
         <div className="flex h-full items-center justify-center text-muted-foreground text-sm">
@@ -114,6 +127,7 @@ export const ChatMessages: FC = () => {
       {displayMessages.map((msg, idx) => (
         <MessageBubble key={idx} message={msg} toolResultMap={toolResultMap} />
       ))}
+      <PermissionCard />
     </div>
   );
 };
@@ -176,8 +190,8 @@ const UserMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
     errors: { message: string; location?: string }[],
     prompt: string,
   ) => (
-    <div className="flex w-full flex-col items-end py-1.5">
-      <div className="max-w-[85%] rounded-xl bg-muted px-3 py-2 text-foreground text-sm">
+    <div className="arrive-message flex w-full flex-col items-end py-1.5">
+      <div className="max-w-[85%] rounded-[20px] rounded-br-md bg-muted px-3.5 py-2.5 text-foreground text-sm">
         <div className="mb-2 rounded-lg border border-red-500/20 bg-red-500/10 px-2.5 py-2">
           <div className="mb-1.5 font-medium text-red-400 text-xs">{title}</div>
           <div className="space-y-1">
@@ -198,6 +212,7 @@ const UserMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
         </div>
         <span className="text-muted-foreground">{prompt}</span>
       </div>
+      <CopyButton text={bodyText} label="Copy message" className="mt-0.5" />
     </div>
   );
 
@@ -240,10 +255,22 @@ const UserMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
   }
 
   return (
-    <div className="flex w-full flex-col items-end py-1.5">
-      <div className="max-w-[85%] rounded-xl bg-muted px-3 py-1.5 text-foreground text-sm">
+    <div className="arrive-message flex w-full flex-col items-end py-1.5">
+      {!!message.images?.length && (
+        <div className="mb-1 flex max-w-[85%] flex-wrap justify-end gap-1.5">
+          {message.images.map((url, i) => (
+            <img
+              key={i}
+              src={url}
+              alt={`Attached ${i + 1}`}
+              className="h-16 w-auto max-w-40 rounded-xl border border-border object-cover"
+            />
+          ))}
+        </div>
+      )}
+      <div className="chat-own max-w-[85%] rounded-[20px] rounded-br-md bg-primary px-3.5 py-2 text-primary-foreground text-sm shadow-sm [&_a]:text-primary-foreground [&_a]:underline [&_code]:bg-white/20 [&_code]:text-primary-foreground">
         {contextLabel && (
-          <span className="mb-1 inline-flex items-center rounded-md bg-background/60 px-1.5 py-0.5 font-mono text-muted-foreground text-xs">
+          <span className="mb-1 inline-flex items-center rounded-md bg-white/20 px-1.5 py-0.5 font-mono text-primary-foreground/90 text-xs">
             {contextLabel}
           </span>
         )}
@@ -253,6 +280,7 @@ const UserMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
           className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
         />
       </div>
+      <CopyButton text={bodyText} label="Copy message" className="mt-0.5" />
     </div>
   );
 };
@@ -275,8 +303,13 @@ const AssistantMessage: FC<{
 
   if (!hasRenderableContent) return null;
 
+  const answer = content
+    .filter((block) => block.type === "text" && block.text)
+    .map((block) => block.text)
+    .join("\n\n");
+
   return (
-    <div className="w-full py-1.5">
+    <div className="arrive-message w-full py-1.5">
       <div className="px-1 text-foreground text-sm leading-relaxed">
         {content.map((block, idx) => {
           if (block.type === "thinking" && block.thinking) {
@@ -304,6 +337,7 @@ const AssistantMessage: FC<{
           return null;
         })}
       </div>
+      {answer && <CopyButton text={answer} label="Copy reply" />}
     </div>
   );
 };
@@ -317,7 +351,7 @@ const ResultMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
   if (!resultText) return null;
 
   return (
-    <div className="w-full py-1.5">
+    <div className="arrive-message w-full py-1.5">
       <div className="px-1 text-foreground text-sm leading-relaxed">
         {isError ? (
           <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive text-sm">
@@ -330,6 +364,7 @@ const ResultMessage: FC<{ message: CodexStreamMessage }> = ({ message }) => {
           />
         )}
       </div>
+      <CopyButton text={resultText} label="Copy reply" />
       {message.cost_usd != null && (
         <div className="mt-1 px-1 text-right text-muted-foreground text-xs">
           Cost: ${message.cost_usd.toFixed(4)}

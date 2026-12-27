@@ -1,5 +1,10 @@
+import { CopyButton } from "@/components/ui/copy-button";
+import { ExpandChevron, Reveal } from "@/components/ui/disclosure";
 import { type FC, useCallback, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, {
+  type Components,
+  defaultUrlTransform,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -10,8 +15,6 @@ import {
   CheckIcon,
   XIcon,
   AlertTriangleIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import "katex/dist/katex.min.css";
@@ -75,6 +78,35 @@ interface MarkdownRendererProps {
   className?: string;
 }
 
+// Kept outside the component: new functions on every render would rebuild each
+// code block as a reply grows, and drop the text selected in it.
+const COMPONENTS: Components = {
+  pre({ children }) {
+    return <>{children}</>;
+  },
+  code({ className, children, node, ...props }) {
+    const match = /language-(\w+)/.exec(className || "");
+    const code = String(children).replace(/\n$/, "");
+    const isBlock =
+      node?.position && node.position.start.line !== node.position.end.line;
+
+    if (!match && !isBlock) {
+      return (
+        <code className={className} {...props}>
+          {children}
+        </code>
+      );
+    }
+
+    return <CodeBlock language={match?.[1] || ""} code={code} />;
+  },
+};
+
+// `C:/paper/main.tex` looks like an unknown kind of web address and would be
+// dropped; the link guard opens it in the editor.
+const keepFilePaths = (url: string) =>
+  /^[a-z]:[\\/]/i.test(url) ? url : defaultUrlTransform(url);
+
 export const MarkdownRenderer: FC<MarkdownRendererProps> = ({
   content,
   className,
@@ -84,29 +116,8 @@ export const MarkdownRenderer: FC<MarkdownRendererProps> = ({
       remarkPlugins={[remarkGfm, remarkMath]}
       rehypePlugins={[rehypeKatex]}
       className={className ?? "prose prose-sm dark:prose-invert max-w-none"}
-      components={{
-        pre({ children }) {
-          return <>{children}</>;
-        },
-        code({ className: codeClassName, children, node, ...props }) {
-          const match = /language-(\w+)/.exec(codeClassName || "");
-          const language = match?.[1];
-          const code = String(children).replace(/\n$/, "");
-          const isBlock =
-            node?.position &&
-            node.position.start.line !== node.position.end.line;
-
-          if (!match && !isBlock) {
-            return (
-              <code className={codeClassName} {...props}>
-                {children}
-              </code>
-            );
-          }
-
-          return <CodeBlock language={language || ""} code={code} />;
-        },
-      }}
+      components={COMPONENTS}
+      urlTransform={keepFilePaths}
     >
       {content}
     </ReactMarkdown>
@@ -188,8 +199,8 @@ const CodeBlock: FC<{ language: string; code: string }> = ({
         <code>{code}</code>
       </pre>
 
-      {/* Hover-reveal buttons */}
-      <div className="absolute top-1 right-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="absolute top-1 right-1 flex items-center gap-1 opacity-60 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <CopyButton text={code} label="Copy code" className="bg-muted" />
         {isLatex && (
           <button
             type="button"
@@ -246,7 +257,7 @@ const CodeBlock: FC<{ language: string; code: string }> = ({
 
       {/* Running spinner */}
       {runState.status === "running" && (
-        <div className="mt-1 flex items-center gap-2 rounded-lg border border-border bg-[#1e1e2e] px-3 py-2 text-sm">
+        <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-[#1d1d1f] px-3 py-2 text-[#f5f5f7] text-sm shadow-sm">
           <LoaderIcon className="size-3.5 animate-spin text-muted-foreground" />
           <span className="font-mono text-muted-foreground text-xs">
             Running...
@@ -288,7 +299,7 @@ const CommandOutput: FC<{
     output.length > 2000 ? `${output.slice(0, 2000)}\n...` : output;
 
   return (
-    <div className="mt-1 rounded-lg border border-border bg-[#1e1e2e] text-sm">
+    <div className="mt-1 rounded-xl border border-white/10 bg-[#1d1d1f] text-[#f5f5f7] text-sm shadow-sm">
       <button
         type="button"
         className="flex w-full items-center gap-2 px-3 py-2"
@@ -305,20 +316,16 @@ const CommandOutput: FC<{
           {success ? "Command completed" : `Exited with code ${exitCode}`}
         </span>
         <span className="ml-auto">
-          {expanded ? (
-            <ChevronDownIcon className="size-3.5 text-gray-500" />
-          ) : (
-            <ChevronRightIcon className="size-3.5 text-gray-500" />
-          )}
+          <ExpandChevron open={expanded} className="text-gray-500" />
         </span>
       </button>
-      {expanded && truncated && (
+      <Reveal open={Boolean(expanded && truncated)}>
         <div className="max-h-40 overflow-auto border-border/50 border-t px-3 py-2">
           <pre className="whitespace-pre-wrap font-mono text-gray-300 text-xs">
             {truncated}
           </pre>
         </div>
-      )}
+      </Reveal>
     </div>
   );
 };

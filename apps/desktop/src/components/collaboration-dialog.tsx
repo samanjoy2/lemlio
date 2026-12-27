@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -423,19 +424,21 @@ export function CollaborationDialog() {
                 </Button>
               </div>
               {copied && (
-                <details className="text-muted-foreground text-xs">
-                  <summary>Show invitation to copy manually</summary>
+                <Disclosure
+                  className="text-muted-foreground text-xs"
+                  title="Show invitation to copy manually"
+                >
                   <textarea
                     readOnly
                     value={copied}
                     className="mt-2 w-full rounded border bg-background p-2"
                     aria-label="Private collaboration invitation"
                   />
-                </details>
+                </Disclosure>
               )}
               <div className="space-y-2 border-t pt-4">
                 <p className="text-sm">
-                  Exchange changes without Drive or a live connection
+                  Exchange changes without cloud backup or a live connection
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -482,10 +485,9 @@ export function CollaborationDialog() {
                   </Button>
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  Drive backups merge the shared histories before uploading.
-                  Upload time does not decide whose edits survive. Live agent
-                  sessions must finish before connecting; work offline to run an
-                  agent.
+                  Backups merge the shared histories before uploading. Upload
+                  time does not decide whose edits survive. Live agent sessions
+                  must finish before connecting; work offline to run an agent.
                 </p>
               </div>
               {!!state.conflicts.length && (

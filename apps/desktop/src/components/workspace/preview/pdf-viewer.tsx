@@ -1,7 +1,6 @@
 import { useCallback, useRef, useEffect, useState } from "react";
 import { LoaderIcon } from "lucide-react";
-import { open as shellOpen } from "@tauri-apps/plugin-shell";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { requestOpenLink } from "./external-link-dialog";
 import {
   getCachedDocument,
   getOrOpenDocument,
@@ -10,6 +9,7 @@ import { LOCAL_ZOOM_SHORTCUTS_ATTR } from "@/lib/app-zoom";
 import { MupdfPage } from "./mupdf-page";
 import { createLogger } from "@/lib/debug/logger";
 import { APP_VISIBILITY_RESTORED } from "@/lib/debug/log-store";
+import { type ClickedText, clickedText } from "@/lib/pdf-source";
 import { PdfFindBar, PdfPageRail } from "./pdf-reader-tools";
 import type { PdfSearchHit, PageSize } from "@/lib/mupdf/types";
 
@@ -49,7 +49,13 @@ interface PdfViewerProps {
   onLoadSuccess?: (numPages: number) => void;
   onScaleChange?: (scale: number) => void;
   onTextClick?: (text: string) => void;
-  onSynctexClick?: (page: number, x: number, y: number) => void;
+  /** Double-click on the page: go to the source of that text. */
+  onSynctexClick?: (
+    page: number,
+    x: number,
+    y: number,
+    clicked: ClickedText,
+  ) => void;
   onTextSelect?: (selection: PdfTextSelection | null) => void;
   onFirstPageSize?: (width: number, height: number) => void;
   onContainerResize?: (width: number, height: number) => void;
@@ -58,6 +64,24 @@ interface PdfViewerProps {
   captureMode?: boolean;
   onCapture?: (result: CaptureResult) => void;
   onCancelCapture?: () => void;
+}
+
+/** The clicked word: the one the double click selected, or the nearest guess. */
+function textUnderPointer(target: Element, clientX: number): ClickedText {
+  const element = target.closest(".mupdf-text-layer text");
+  const line = element?.textContent ?? "";
+  if (!element || !line) return clickedText("", 0);
+  const selection = window.getSelection();
+  if (
+    selection &&
+    !selection.isCollapsed &&
+    selection.rangeCount > 0 &&
+    element.contains(selection.getRangeAt(0).startContainer)
+  )
+    return clickedText(line, selection.getRangeAt(0).startOffset);
+  const box = element.getBoundingClientRect();
+  const fraction = box.width > 0 ? (clientX - box.left) / box.width : 0;
+  return clickedText(line, Math.round(fraction * line.length));
 }
 
 export function PdfViewer({
@@ -380,7 +404,7 @@ export function PdfViewer({
     if (!container) return;
 
     const handleDblClick = (e: MouseEvent) => {
-      if (captureMode || !e.altKey) return;
+      if (captureMode) return;
       const cb = synctexClickRef.current;
       if (!cb) return;
 
@@ -402,7 +426,7 @@ export function PdfViewer({
       const pdfX = offsetX / currentScale;
       const pdfY = offsetY / currentScale;
 
-      cb(pageNum, pdfX, pdfY);
+      cb(pageNum, pdfX, pdfY, textUnderPointer(target, e.clientX));
     };
 
     container.addEventListener("dblclick", handleDblClick);
@@ -617,20 +641,8 @@ export function PdfViewer({
         return;
       }
 
-      if (
-        href.startsWith("http://") ||
-        href.startsWith("https://") ||
-        href.startsWith("mailto:")
-      ) {
-        ask(`Open in browser?\n${href}`, {
-          title: "External Link",
-          kind: "info",
-          okLabel: "Open",
-          cancelLabel: "Cancel",
-        }).then((confirmed) => {
-          if (confirmed) shellOpen(href);
-        });
-      }
+      // Any other link goes through one app-wide confirmation, never straight out.
+      if (/^[a-z][a-z0-9+.-]*:/i.test(href)) requestOpenLink(href);
     };
 
     container.addEventListener("click", handleClick, true);

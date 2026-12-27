@@ -5,6 +5,8 @@ import { listen } from "@tauri-apps/api/event";
 import { initializeAppZoom } from "./lib/app-zoom";
 import { createLogger } from "./lib/debug/logger";
 import { APP_VISIBILITY_RESTORED } from "./lib/debug/log-store";
+// Imported here, not in the stylesheet: there the font files were left out of builds.
+import "@fontsource-variable/inter";
 import "./styles/globals.css";
 
 const isDebugWindow = new URLSearchParams(window.location.search).has("debug");
@@ -38,17 +40,6 @@ document.addEventListener("visibilitychange", () => {
 listen("window-focus-restored", () => {
   dispatchVisibilityRestored("window-focus-restored");
 });
-
-// Platform-specific titlebar height adjustments
-if (navigator.userAgent.includes("Windows")) {
-  // Windows already reserves a native titlebar above the webview.
-  document.documentElement.style.setProperty("--titlebar-height", "0px");
-  document.documentElement.style.setProperty("--traffic-light-width", "0px");
-} else if (!navigator.userAgent.includes("Macintosh")) {
-  // Linux and others: no overlay titlebar
-  document.documentElement.style.setProperty("--titlebar-height", "0px");
-  document.documentElement.style.setProperty("--traffic-light-width", "0px");
-}
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element #root not found");

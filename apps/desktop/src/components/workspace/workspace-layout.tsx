@@ -11,6 +11,7 @@ import { PdfPreview } from "./preview/pdf-preview";
 import { useDocumentStore } from "@/stores/document-store";
 import { Spinner } from "@/components/panelui/spinner";
 import { DriveStatus } from "@/components/drive-status";
+import { ProjectPulse } from "@/components/activity/project-pulse";
 
 export function WorkspaceLayout() {
   const composer = useContext(GroupComposerContext);
@@ -41,7 +42,7 @@ export function WorkspaceLayout() {
           <Sidebar />
         </Panel>
 
-        <PanelResizeHandle className="w-px bg-border transition-colors hover:bg-ring" />
+        <PanelResizeHandle className="w-px bg-border transition-[background-color,box-shadow] hover:bg-primary hover:shadow-[0_0_0_1.5px_var(--primary)]" />
 
         <Panel defaultSize={85} minSize={50}>
           <div className="flex h-full min-h-0 flex-col">
@@ -51,11 +52,14 @@ export function WorkspaceLayout() {
                   <div className="min-h-0 flex-1">
                     <LatexEditor />
                   </div>
-                  <DriveStatus projectPath={projectRoot} />
+                  <div className="workspace-footer">
+                    <DriveStatus projectPath={projectRoot} />
+                    {projectRoot && <ProjectPulse projectPath={projectRoot} />}
+                  </div>
                 </div>
               </Panel>
 
-              <PanelResizeHandle className="w-px bg-border transition-colors hover:bg-ring" />
+              <PanelResizeHandle className="w-px bg-border transition-[background-color,box-shadow] hover:bg-primary hover:shadow-[0_0_0_1.5px_var(--primary)]" />
 
               <Panel defaultSize={50} minSize={30}>
                 <PdfPreview />

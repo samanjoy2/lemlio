@@ -79,6 +79,8 @@ interface DocumentState {
   cursorPosition: number;
   selectionRange: { start: number; end: number } | null;
   jumpToPosition: number | null;
+  /** End of the text to point out after the jump, when there is any. */
+  jumpToEnd: number | null;
   isThreadOpen: boolean;
   /** Bumped whenever PDF bytes change — triggers re-render without storing bytes in state. */
   pdfRevision: number;
@@ -106,7 +108,7 @@ interface DocumentState {
   updateImageDataUrl: (id: string, dataUrl: string) => void;
   setCursorPosition: (position: number) => void;
   setSelectionRange: (range: { start: number; end: number } | null) => void;
-  requestJumpToPosition: (position: number) => void;
+  requestJumpToPosition: (position: number, end?: number) => void;
   clearJumpRequest: () => void;
   setThreadOpen: (open: boolean) => void;
   setPdfData: (data: Uint8Array | null, rootFileId?: string) => void;
@@ -259,6 +261,7 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
   cursorPosition: 0,
   selectionRange: null,
   jumpToPosition: null,
+  jumpToEnd: null,
   isThreadOpen: false,
   pdfRevision: 0,
   compileError: null,
@@ -273,7 +276,7 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
   openProject: async (rootPath: string) => {
     if (isDriveSyncing(rootPath))
       throw new Error(
-        "This project is receiving a Drive update. Try again in a moment.",
+        "This project is receiving a backup update. Try again in a moment.",
       );
     log.info(`Opening project: ${rootPath}`);
     await invoke("allow_project_directory", { rootPath });
@@ -435,9 +438,10 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
 
   setSelectionRange: (range) => set({ selectionRange: range }),
 
-  requestJumpToPosition: (position) => set({ jumpToPosition: position }),
+  requestJumpToPosition: (position, end) =>
+    set({ jumpToPosition: position, jumpToEnd: end ?? null }),
 
-  clearJumpRequest: () => set({ jumpToPosition: null }),
+  clearJumpRequest: () => set({ jumpToPosition: null, jumpToEnd: null }),
 
   addFile: (file) => {
     const id = file.relativePath;

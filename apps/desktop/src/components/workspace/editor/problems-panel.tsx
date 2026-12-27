@@ -1,10 +1,9 @@
+import { ExpandChevron, Reveal } from "@/components/ui/disclosure";
 import { useState } from "react";
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
   InfoIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   MessageSquareIcon,
   MousePointerClickIcon,
 } from "lucide-react";
@@ -60,11 +59,7 @@ export function ProblemsPanel({
           onClick={() => setIsCollapsed(!isCollapsed)}
           className="flex flex-1 items-center gap-2 px-3 py-1.5 text-xs transition-colors hover:bg-muted/50"
         >
-          {isCollapsed ? (
-            <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-          ) : (
-            <ChevronDownIcon className="size-3.5 text-muted-foreground" />
-          )}
+          <ExpandChevron open={!isCollapsed} />
           <span className="font-medium text-foreground">Problems</span>
           <div className="flex items-center gap-2">
             {errorCount > 0 && (
@@ -94,7 +89,7 @@ export function ProblemsPanel({
       </div>
 
       {/* Diagnostic list */}
-      {!isCollapsed && (
+      <Reveal open={!isCollapsed}>
         <div className="max-h-36 overflow-y-auto border-border border-t">
           {diagnostics.map((d, i) => (
             <div
@@ -122,7 +117,7 @@ export function ProblemsPanel({
             </div>
           ))}
         </div>
-      )}
+      </Reveal>
     </div>
   );
 }
