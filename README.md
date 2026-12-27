@@ -5,241 +5,208 @@
 <h1 align="center">Lemlio</h1>
 
 <p align="center">
-  LaTeX projects, PDF previews, and Codex on your desktop.<br />
-  Write locally. Compile side by side. Back up to your Dropbox.
+  A desktop app for LaTeX: your projects, the PDF beside the source, and Codex or Claude when you want help.<br />
+  Your files stay on your computer. Backups go to your own Dropbox.
 </p>
 
 <p align="center">
-  <a href="https://github.com/samanjoy2/lemlio/releases/tag/lemlio-v1.8.0"><img alt="Release 1.8.0" src="https://img.shields.io/badge/release-1.8.0-5fb7a5?style=flat-square" /></a>
-  <a href="https://github.com/samanjoy2/lemlio/releases/latest"><img alt="Download Windows x64 installer" src="https://img.shields.io/badge/download-Windows_x64-5fb7a5?style=flat-square&amp;logo=windows" /></a>
-  <a href="https://github.com/samanjoy2/lemlio/releases/latest"><img alt="Download macOS Apple Silicon and Intel" src="https://img.shields.io/badge/download-macOS-5fb7a5?style=flat-square&amp;logo=apple" /></a>
-  <img alt="Built with Tauri and React" src="https://img.shields.io/badge/Tauri-React-273e43?style=flat-square&amp;logo=tauri" />
+  <a href="https://github.com/samanjoy2/lemlio/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/samanjoy2/lemlio?style=flat-square&amp;color=0a84ff&amp;label=release" /></a>
+  <a href="https://github.com/samanjoy2/lemlio/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/download-Windows-0a84ff?style=flat-square" /></a>
+  <a href="https://github.com/samanjoy2/lemlio/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/download-macOS-0a84ff?style=flat-square&amp;logo=apple" /></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-273e43?style=flat-square" /></a>
 </p>
 
 <p align="center">
-  <a href="#download-and-install"><strong>Download Lemlio</strong></a>
+  <a href="#download"><strong>Download</strong></a>
   · <a href="#what-you-can-do">Features</a>
-  · <a href="#a-look-inside">Screenshots</a>
-  · <a href="#collaboration">Collaboration</a>
-  · <a href="#dropbox-backup">Dropbox backup</a>
+  · <a href="#screenshots">Screenshots</a>
+  · <a href="#ai-assistant">AI assistant</a>
+  · <a href="#backup-with-dropbox">Backup</a>
+  · <a href="#privacy">Privacy</a>
   · <a href="#build-from-source">Build from source</a>
 </p>
 
-![Lemlio dark project library with PDF covers, connections, and project dates](assets/screenshots/projects-dark.png)
+![Lemlio home screen in the dark theme, with a year of activity boxes, backup status and project covers](assets/screenshots/projects-dark.png)
 
-Lemlio brings your LaTeX projects into a searchable library with PDF covers, an editor beside the compiled document, and Codex chat when you need help. Open an existing folder or import a project ZIP, keep working with ordinary local files, and optionally back up and sync saved revisions through your own Dropbox folder.
+## Download
 
-**A fresh installation starts empty.** Your documents and account connections are not bundled with the app. Tectonic and Latin Modern fonts are included, with Tectonic selected by default; Codex, the Dropbox backup folder, and MiKTeX can be configured later.
+Get the newest version from the [latest release](https://github.com/samanjoy2/lemlio/releases/latest). Under **Assets**, choose the file for your computer:
 
-## What you can do
-
-| Feature | In Lemlio |
+| Your computer | File |
 | --- | --- |
-| **Browse your projects** | PDF thumbnails, search, favorites, recent projects, and grid or list views. Failed previews use a document fallback. |
-| **Keep projects organized** | Clone projects, rename titles, see creation and modification dates, or delete a project to the system Trash or Recycle Bin with confirmation. Use the project menu or right-click for actions. |
-| **Write beside your PDF** | LaTeX editing, document outline, source navigation, a visible main-file selector, and a high-resolution PDF reader with text selection, links, search, page thumbnails, and fit-to-width zoom. |
-| **Work with Codex** | Use your Codex sign-in, stream replies, choose a named model, review approval requests, and return to saved chats. GPT-6 Luna is the default model. |
-| **See what is happening** | A centered orb for first compilation and a compact indicator on recompilation, a breathing **Agent thinking…** pill, colorful chat borders, and an explicit **Stop agent** button. |
-| **Choose when to compile** | Switch between **Auto** and **Manual**. Use bundled Tectonic or select an optional MiKTeX / TeX Live installation. |
-| **Move projects easily** | Import and export ZIPs with nested source folders, figures, and bibliography files. Keep the original ZIP or choose to move it. |
-| **Write together** | Live shared text, colored cursors, local offline history, encrypted offline change files, and hosting from either collaborator’s computer. |
-| **Sync between devices** | Connect Dropbox once. Five-minute checks, notifications for projects found only in the backup, automatic incoming revisions for closed unchanged projects (the same project is updated in place, never duplicated), and protected conflict review. |
-| **Check your backup status** | See Codex, backup, and Voice status on the home page, and this project's confirmed backup age in the editor. |
-| **Use your existing tools** | Open the project folder, continue in an installed VS Code editor, and browse your installed Codex research skills. |
+| Windows (64-bit) | `Lemlio_<version>_x64-setup.exe` |
+| Mac with an Apple chip (M series, or MacBook Neo) | `Lemlio_<version>_AppleSilicon.dmg` |
+| Mac with an Intel processor | `Lemlio_<version>_Intel.dmg` |
 
-## Download and install
+Not sure which Mac you have? Open **Apple menu → About This Mac**. "Chip: Apple …" means Apple Silicon; "Processor: Intel …" means Intel.
 
-Lemlio **1.8.0** includes a **Windows x64 installer** and **macOS disk images for Apple Silicon and Intel**.
+- **Windows:** run the installer. It is not signed yet, so Windows may say the publisher is unknown.
+- **Mac:** open the DMG and drag Lemlio into Applications. The app is not notarized by Apple, so macOS may block the first launch. Allow it in **System Settings → Privacy & Security**.
 
-1. Open the [latest GitHub release](https://github.com/samanjoy2/lemlio/releases/latest).
-2. Under **Assets**, download `Lemlio_1.8.0_x64-setup.exe`. GitHub's source-code ZIP is for development.
-3. Close an older running copy of Lemlio or PrismPro, then run the installer.
-4. Open Lemlio and create a project, open a folder, or select **Import ZIP**.
-
-On macOS, choose the **AppleSilicon** image for an M-series Mac or **Intel** for an Intel Mac. Open the DMG and drag Lemlio into Applications. Tectonic and Latin Modern fonts are included; Homebrew is not required. The Mac app is ad hoc signed and is **not Apple notarized**. macOS may require approval in **System Settings → Privacy & Security** after an initial launch attempt.
-
-The installer is currently unsigned, so Windows may identify its publisher as unknown. Releases and installers are available publicly on GitHub.
+A compiler (Tectonic) and the Latin Modern fonts are included, so you can write and compile without installing LaTeX. Tectonic may download packages the first time a document needs them.
 
 ### Updating
 
-Close Lemlio and run the newer Windows setup. The installer detects the existing installation; choose to continue without uninstalling to update in place. On macOS, replace the older copy in Applications. Projects, saved settings, and your backup folder setting are retained. Lemlio asks GitHub for the latest release shortly after it starts and every six hours, and shows a small card when there is one; no project or account data is sent. **Settings → About → Check for updates** shows the installed and latest versions, then offers the correct installer for your computer. Downloads open in the browser; run the installer or replace the Mac app after closing Lemlio. Earlier versions can use their **Download latest update** link.
+From version 1.7.0, Lemlio looks for a new release shortly after it starts and every six hours, and shows a small card when there is one. Nothing is downloaded until you ask. In older versions, use **Settings → About** or download the new version from this page.
 
-### First launch
+Close Lemlio, then run the new installer over the old one, or replace the app in Applications on a Mac. Your projects and settings stay.
 
-The first-run **Settings & setup** screen can be closed and reopened later. Editing and compilation do not require an AI or cloud account.
+## What you can do
 
-| Optional setup | Where to find it |
+| | |
 | --- | --- |
-| **Codex** | **Settings → Codex**: connect your Codex account and choose a model. Available models depend on your account. |
-| **Backup** | Click the backup status on the home page or editor, or open **Settings → Backup** and press **Connect Dropbox**. A synced folder is available under Advanced. |
-| **MiKTeX / TeX Live** | **Settings → Compiler**: install MiKTeX using the provided link, then select the system compiler. Tectonic remains the fresh-install default. |
-| **Appearance and skills** | **Settings → General** and **Settings → Skills**. Version and source information are under **About**. |
+| **See your work** | A year of activity boxes, like the graph on GitHub: lines changed each day by you and by the AI, plus your streak and most active projects. Save it as an animated picture without project names. |
+| **Write beside your PDF** | LaTeX editor, document outline and a PDF reader with search, links, text selection and page thumbnails. Double-click a word in the PDF to jump to its source. |
+| **Get help from Codex or Claude** | Chat about your project, add pictures, and see how many lines each edit added and removed. The assistant can compile the document and look at the resulting pages. |
+| **Compile your way** | Tectonic is built in. With MiKTeX or TeX Live installed, choose pdfLaTeX, XeLaTeX or LuaLaTeX for each project. Compile automatically or by hand. |
+| **Keep projects in order** | PDF covers, search, stars, an archive, and collections you name yourself. Clone projects, or start from the official ACL and IEEE templates. |
+| **Edit related versions together** | Put several CVs or paper versions in a project group and ask for one change across all of them, then review every difference. |
+| **Move projects in and out** | Import and export ZIP files with figures and bibliography, or open any folder. |
+| **Write with others** | Live editing with coloured cursors, hosted from either person's computer. It also works offline. |
+| **Back up and sync** | Connect Dropbox once to back up projects and keep several computers up to date. |
+| **Make it yours** | Light and dark themes, eight accent colours, editor colour themes and text size. |
 
-Codex uses your account's allowance; Lemlio does not include an AI subscription. See [Codex pricing and usage](https://learn.chatgpt.com/docs/pricing) for account-specific details. Tectonic may download TeX packages during compilation. Some documents need additional fonts, packages, or a system compiler.
+## Screenshots
 
-## Voice prompts and main documents
+### Editor and PDF
 
-AI tools run through Lemlio's shared Python runtime. **Settings → Tools → Set up / Repair runtime** downloads Python into Lemlio's own tools folder and preserves installed packages. Windows installation also offers this setup. The app bundles its own uv manager, so tools do not depend on another app's installation. Ask the agent to use `lemlio_run_tool`; older chats can use the app's CLI fallback. Registered tools remain opt-in.
+![Dark editor with the LaTeX source on the left and the compiled PDF on the right](assets/screenshots/editor-dark.png)
 
-Successful compilation also updates the PDF beside the chosen `.tex` file, including nested source files. Failed compilation leaves the last good project PDF intact.
+### AI chat
 
-Click the microphone in Codex chat to dictate with Windows speech recognition. A colorful glow responds to the microphone; words go into the editable prompt and are sent only when you press Send. Stop with the square button or close the chat. Windows needs an installed speech recognizer and microphone permission. **Settings → Voice** explains how to install a speech language. No extra OpenAI API key is required; recognition is unavailable until that Windows component is installed.
-
-On macOS, use the system Dictation shortcut in the prompt. The microphone button opens Voice setup; the Windows speech recorder is Windows-only.
-
-**Handy is an optional local voice provider on Windows and Mac.** Select it in **Settings → Voice**, install [Handy](https://github.com/cjpais/Handy), download a speech model there, and grant its microphone/accessibility permissions. Keep Handy running. Lemlio's microphone sends Handy's start/stop command; Handy pastes the transcription into the focused prompt. Review it before sending. Handy's overlay is authoritative for recording status; its command-line controls are currently beta. Lemlio does not bundle Handy or its models.
-
-### Matching a project's PDF layout
-
-The PDF toolbar saves a compiler for each project: **Tectonic**, **pdfLaTeX**, **XeLaTeX**, or **LuaLaTeX**. The choice is stored in `lemlio-compiler.json`, travels with project backups, and applies to editor, thumbnail, and agent builds. **App default** retains the global compiler preference. Tectonic remains the fresh-install default; it does not emulate pdfLaTeX or LuaLaTeX. A conflicting engine directive produces an actionable error instead of silently using XeTeX.
-
-System builds prefer **latexmk** from MiKTeX or TeX Live to resolve references and bibliographies. MiKTeX's latexmk also requires Perl. If latexmk is not installed, the existing direct engine runner remains available. For identical layout across devices, match the engine, package versions, and font files; switching distributions alone does not guarantee it.
-
-Named fontspec fonts must be provided by the project or Lemlio's bundled Latin Modern files. Put licensed custom `.otf`/`.ttf` files in a project `fonts` folder. Lemlio maps declared families to explicit portable files and reports missing fonts before conditional fallbacks can hide them. Explicit font files can also be selected with fontspec's `Path` option. Dynamically constructed font names and named custom face overrides must be changed to explicit portable file requests. Compilation stops on logged font substitutions or missing glyphs; documents using legacy font encodings may need their original pdfLaTeX engine.
-
-**Build info** shows the actual compiler and version. The full local diagnostic record is in `.prism/build/lemlio-build-report.json`, including package/font log entries and checksums of prepared portable fonts. This records the environment; it does not freeze or redistribute a complete TeX installation.
-
-The tree marks the compile target **MAIN**, colors LaTeX files teal and bibliography files amber, and offers **Use as main compile file**. The PDF panel also has a **Compile file** dropdown. Lemlio remembers your choice per project; opening another complete document switches the target, while a bibliography, figure, or included chapter keeps the current PDF.
-
-## A look inside
-
-### Write beside your PDF
-
-![Dark editor with highlighted main document, bibliography, compile-file selector, and Drive backup age](assets/screenshots/editor-dark.png)
-
-The PDF reader supports selectable text and links, **Find in PDF** (Ctrl/Cmd+F), match navigation, page thumbnails, page jumping, zoom, and fit-to-width/height. **Open PDF in system reader** gives access to native printing. Double-click any text to jump to it in the source. Controls wrap as the panel narrows, and recompiling keeps the last PDF clear. Scanned image-only PDFs need OCR before their text can be searched or selected.
-
-The file tree identifies the main document and bibliography; the PDF stays visible while you browse related files. The header keeps project navigation, folder access, settings, and window controls together.
-
-### Codex chat
-
-![Dark Codex chat with one breathing thinking pill, colorful input border, microphone, and Stop agent button](assets/screenshots/chat-dark.png)
-
-One compact indicator shows agent activity. The microphone inserts editable prompt text, and **Stop agent** is always visible while the agent works.
+![Dark chat where the assistant edited two files, with the lines added and removed for each](assets/screenshots/chat-dark.png)
 
 <details>
-<summary><strong>Light mode</strong></summary>
+<summary><strong>Light theme</strong></summary>
 
-![Light project library](assets/screenshots/projects-light.png)
+![Home screen in the light theme](assets/screenshots/projects-light.png)
 
-![Light PDF reader with search highlights and page thumbnails](assets/screenshots/pdf-reader-light.png)
+![Editor and PDF in the light theme](assets/screenshots/editor-light.png)
 
 </details>
 
-Screenshots show the current interface with generated demonstration documents and simulated connection/agent states. See the [verification report](docs/VERIFICATION-1.4.0.md) for checks and practical limits.
+The screenshots show the 1.8.0 interface with invented documents, activity and chat replies.
 
-## Import, export, and local files
+## Getting started
 
-**Import ZIP** accepts ordinary LaTeX project archives, including compatible exports from Prism. It preserves nested files and binary figures. Importing the same project again creates a separate folder rather than overwriting an existing one.
+1. Open Lemlio. The setup window can be closed and opened again later; everything in it is optional.
+2. Choose **New project**, **Open folder** or **Import ZIP**.
+3. Edit the source. The PDF updates by itself, or press **Recompile** in manual mode.
 
-| Action | What happens |
+| Settings | What is there |
 | --- | --- |
-| **Clone project** | Creates an independent library project from an existing project. Source, figures and bibliography are copied; caches, Git internals and backup identity are excluded, so a clone is a separate project with its own backup history. |
-| **Copy project** | Extracts and registers the project while keeping the original ZIP in place. |
-| **Move ZIP** | Imports the project, verifies the saved archive, then moves the original ZIP into the app's `Projects/Archives` folder. A failed move keeps the original and reports the problem. |
-| **Open a folder** | Works with the folder you select. Your project files stay there. |
-| **Export project ZIP** | Saves open edits first, then includes source files, assets, and empty folders. App caches, Git metadata, app history, virtual environments, and `node_modules` are excluded. |
+| **General** and **Appearance** | Light or dark, accent colour, editor colours and text size |
+| **Assistant** | Codex or Claude, sign-in and default model |
+| **Compiler** | Tectonic or your own MiKTeX / TeX Live, and automatic compiling |
+| **Tools** | Extra Python tools the assistant may use. Each one is off until you turn it on |
+| **Backup** | Dropbox, restoring projects and freeing up space |
+| **Voice** | Dictating chat messages |
+| **About** | Your version and updates |
 
-You can also place a LaTeX project folder directly inside **Imports**. Each immediate subfolder containing LaTeX sources is discovered automatically, including nested main documents. Use **Imports folder** on the home page to open the location. The folder is created during installation and startup; the library refreshes every 10 seconds and when it regains focus. Discovered projects enter the automatic backup queue when a backup folder is chosen.
+## AI assistant
 
-Imported projects live under:
+The assistant is optional. Lemlio uses the Codex or Claude program on your computer, with your own account and its usage limits. No subscription is included.
 
-```text
-%LOCALAPPDATA%\Lemlio\Projects\Imports
-```
+| Assistant | Install | Sign in | Default model |
+| --- | --- | --- | --- |
+| **Codex** (OpenAI) | `npm install -g @openai/codex` | With ChatGPT | GPT-6 Luna |
+| **Claude** (Anthropic) | `npm install -g @anthropic-ai/claude-code` | `claude auth login`, or the button in Settings | Claude Haiku |
 
-Project dates come from local filesystem timestamps. PDF covers are cached on disk: the first visit uses an existing matching PDF or attempts one preview compilation. Reopening the library reuses the saved cover. Compiling the project refreshes it; a failed compilation records a document fallback.
+Both commands need [Node.js](https://nodejs.org). Choose the assistant in **Settings → Assistant**, and another model in the chat whenever you like.
 
-Collections are predefined: Papers, CVs, Proposals, Posters, and Other. Classification uses the original folder/project name and sometimes the main filename. Renaming the displayed project title does not recategorize it. Custom collections and manual category editing are not available yet.
+- **Permissions:** the assistant asks before running commands that need your approval.
+- **Pictures:** use the image button, paste, or drop up to four pictures per message.
+- **Capture & Ask:** press Ctrl+X (⌘X on a Mac) and select part of the PDF to ask about it.
+- **Copying:** select any text in the chat, or use the copy buttons.
+- **Undo:** earlier versions of your files are kept in the project's **History**.
 
-## Codex compilation and PDF checks
+<details>
+<summary><strong>Voice input</strong></summary>
 
-New Codex chats include `lemlio_compile` and `lemlio_view_pdf_page`. The first runs the same compiler pipeline as the editor, using its selected main file and compiler, and returns actual success, errors, and available warning messages. The second sends a rendered page of the last successful agent compilation to Codex for visual inspection. It supports page selection; old previews are not treated as proof of a successful new compile.
+- **Windows:** the microphone in the chat uses Windows speech recognition. It needs an installed speech language and microphone permission.
+- **Mac:** use the macOS Dictation shortcut in the chat box.
+- **Both:** [Handy](https://github.com/cjpais/Handy) is an optional app that recognises speech on your own computer. Install it with a speech model, then choose it in **Settings → Voice**.
 
-The default compiler is bundled Tectonic, including Lemlio's fonts, project staging, and compatibility fixes. The optional system compiler is used only when selected in Settings. Dirty editor changes and concurrent compilation are protected. The host limits these tools to the chat's currently open project.
+Dictated text goes into the chat box for you to check. It is sent only when you press Send.
 
-**After upgrading, start a new chat once to get the direct tools.** Existing chats that already have the tools retain them on resume. Older chats receive an explicit terminal fallback to the installed Lemlio executable; the bundled Tectonic directory is also included in the Codex process PATH. No separate OpenAI API key or Tectonic installation is needed for these tools. A successful compile verifies compilation, while visual layout claims require viewing the rendered PDF.
+</details>
 
-## Related project versions (next update)
+<details>
+<summary><strong>Project groups</strong></summary>
 
-**Project groups** opens a membership manager in the library and editor. Create a named group, choose projects, then select **Open workspace**. The group gets its own full workspace with saved PDF covers, scrollable project tabs, the normal editor and PDF reader, the same Codex composer used in normal chat (colours, microphone, attachments, model and stop controls), and a separate review view. Tab switches save local edits first; a failed save keeps the current version open. Group definitions are stored on this device. Membership stays manual: clones are independent and are not silently added to groups. To update related CVs, enter one common request and choose **Update all versions**. The agent can edit those selected folders while preserving their individual differences; saving a group alone never modifies files.
+Create a group on the home screen, choose 2 to 20 projects and open its workspace. Write one request and choose **Update all versions**. The assistant edits each project while keeping their differences. **Review changes** then shows the text before and after for every project.
 
-Each run creates per-project history checkpoints. After the agent finishes (or you stop it), use **Review changes** to see changed files and before/after text for every project together. Binary files are listed without a visual diff. Older checkpoints remain in each project's History; a new run replaces the combined review baseline. Review includes all changes since the checkpoint, including any manual edits made afterward.
+Each run saves a checkpoint first, so you can go back through **History**. Groups are stored on this computer.
 
-Group runs support 2–20 local projects, including projects with shared history. A live session pauses for the group edit; shared history is updated afterward, including partial edits when stopped. Reconnect after reviewing. Finish other editors' work first. The normal Codex approval flow still applies. Integrated compiler/PDF tools target the open project; Codex receives terminal compiler instructions for the other variants. This is a manual batch edit, not automatic shared-component synchronization. Newly cloned projects appear first and clear library filters. Right-click a tab or preview to mention that project in chat, set it as the main reference, or remove it from the group without deleting files. Drag tabs or previews to save a custom order; the main-version marker remains independent of placement. In the editor, the file sidebar extends to the bottom beside the group composer.
+</details>
 
-## Collaboration
+## Compilers and fonts
 
-Open a project → **Collaborate → Enable collaboration → Host on this device**. Copy its invitation and send it privately. The other person chooses **Join shared project** on the home page and pastes it. Both people keep a local copy and can edit or host. Everyone needs Lemlio **1.4.0 or later**.
+Choose a compiler for each project in the PDF toolbar. The choice is saved in `lemlio-compiler.json` and travels with the project. **App default** follows the setting in **Settings → Compiler**.
 
-![Collaboration dialog in dark mode with fictional Alex and Jordan demo clients](assets/screenshots/collaboration-dark.png)
+- To match a PDF made elsewhere, use the same engine, package versions and fonts. A different engine can change the layout.
+- Put your own `.otf` or `.ttf` files in a `fonts` folder inside the project. Lemlio reports missing fonts instead of quietly replacing them.
+- After a successful compile, the PDF is saved beside its `.tex` file. A failed compile leaves the last good PDF in place.
+- MiKTeX needs Perl to run `latexmk`. Without `latexmk`, Lemlio runs the engine directly.
+- EPS figures need Ghostscript or MiKTeX's converter.
+- **Build info** shows the compiler and version that were really used.
 
-No paid hosting service or Node installation is required. On the same network, use the host’s LAN address. Across the internet, connect the computers through a reachable private network such as [Tailscale](https://tailscale.com/pricing), then put the host’s private address into the invitation. Tailscale currently offers a free Personal plan; its usage terms apply. Lemlio does not provide a public collaboration server or automatic internet routing.
+If a project has several documents, choose the main one under **Compile file**. It is marked **MAIN** in the file list.
 
-Text changes merge through [Yjs](https://docs.yjs.dev/). A collaborator can keep editing without internet or Drive, then reconnect or send an encrypted `.lemlio-changes` file. Upload time does not choose a winning document. Concurrent file replacements, renames, and deletion-versus-edit conflicts require review. Either person can host the next session; closing the host ends the live connection, while local editing continues.
+## Backup with Dropbox
 
-See the [collaboration guide](docs/COLLABORATION.md) for host handoff, offline exchange, Drive backup behavior, privacy, and limits. This first version supports 16 MB of shared source/assets, 96 MB of history, and 12 connections per host. Everyone with an invitation is an editor. Use **Work offline** before running Codex on a shared project.
+1. Open **Settings → Backup** and press **Connect Dropbox**.
+2. Approve access in your browser. Lemlio can only see its own folder, **Apps → Lemlio**.
+3. Do the same on your other computers with the same Dropbox account.
 
-## Dropbox backup
+Then, while Lemlio is open:
 
-The home page shows **Cloud backup** with a connection prompt beside the Codex status. Click it to open setup. Inside a project, the editor shows **Saved to backup … ago**, **Backup pending**, **Saving backup…**, or a failure that will retry. The timestamp belongs to that project and is recorded after the ZIP is written and verified in your backup folder.
+- Changed projects are backed up automatically, at most once every 10 minutes each.
+- Lemlio checks for changes from your other computers every five minutes. A closed project you have not edited here is updated by itself. For an open project, you are asked first.
+- If two computers changed the same project, you choose which version to keep. Neither is overwritten.
+- Projects found only in the backup are offered, never downloaded without asking.
+- When you close Lemlio, it tells you if something is not backed up yet.
 
-### Connect Dropbox once
+**New computer:** install Lemlio, connect the same Dropbox account, and choose **Restore projects from backup**.
 
-1. Open **Settings → Backup** and press **Connect Dropbox**. Your browser opens Dropbox, where you approve access to a single app folder (Apps → Lemlio). Lemlio never sees your password and cannot see the rest of your Dropbox.
-2. Do the same on every computer, with the same Dropbox account.
+**Space:** every backup is a full copy of the project. **Settings → Backup → Storage** can delete old ones, once or automatically. It always keeps the 10 newest per project and one per day for the last 30 days. Automatic cleanup is off until you turn it on.
 
-If your browser cannot return to Lemlio, choose **Use a code instead**: Dropbox shows a short code that you paste into Lemlio.
+**Without signing in:** under **Advanced**, choose a folder that Dropbox or OneDrive already syncs.
 
-Only a refresh token is kept, in Windows Credential Manager or the macOS Keychain, never in project folders, logs or backups. **Disconnect** signs out at Dropbox and forgets the token; your backups stay in Dropbox. Releases that include a Dropbox app key work immediately; for a build without one, create a Dropbox app and enter its key under **Advanced** (see [Dropbox setup](docs/DROPBOX-SETUP.md)).
+Nothing is uploaded after Lemlio closes, and changes that have not been backed up are only on your computer. If you build Lemlio yourself, see [Dropbox setup](docs/DROPBOX-SETUP.md).
 
-**Advanced: synced folder.** If you prefer no sign-in at all, choose a folder inside your Dropbox (or OneDrive) folder instead. Lemlio writes a **Lemlio Backups** folder there and the sync app does the uploading, so it also works fully offline.
+## Writing with others
 
-Dropbox storage is your own (the free plan includes 2 GB) and every backup is a full copy of the project. Settings → Backup → Storage can delete old backups, once or automatically: it keeps the last 10 per project plus one per day for 30 days.
+1. Open a project and choose **Collaborate → Enable collaboration → Host on this device**.
+2. Copy the invitation and send it privately.
+3. The other person chooses **Join shared project** on the home screen and pastes it.
 
-### What happens automatically
+Both people keep their own copy and can keep writing offline; text changes merge when you reconnect. There is no Lemlio server, so the two computers must be able to reach each other: on the same network, or through a private one such as [Tailscale](https://tailscale.com). Everyone with the invitation can edit. A shared project can hold up to 16 MB of files.
 
-- **Local saving:** edited files save after a two-second pause in typing.
-- **Backup:** with automatic backup enabled, saved changes are written to your backup folder after about 15 seconds. Newly imported projects queue too.
-- **Discovery:** revision checks run every five minutes while Lemlio is open. New projects found only in the backup produce a notice with **Review and download**. Nothing is pulled until you choose it. A local project with the same title but no backup identity is never downloaded as a duplicate: you are offered **Link to my project** instead.
-- **Retries:** pending jobs are checked every minute while Lemlio is open. The queue survives app restarts, and a Dropbox folder that is temporarily unavailable simply retries later.
-- **Versioned ZIP snapshots:** changed projects create immutable ZIP revisions inside **Lemlio Backups**. Every ZIP includes `.lemlio-sync.json` with the project identity, parent revisions, content hash, device identity, saved title, and save time. The revision graph detects simultaneous saves without overwriting either upload. Unchanged content is skipped. Older revisions use your storage until you delete them in Settings → Backup → Storage, once or automatically.
-- **Incoming changes:** if another updated device saves a project and this device has not edited its last synced source, a closed project downloads and verifies the newer revision automatically. An open project shows **Update from [device] · Review**. **Get latest revision** checks for unsaved edits, compilation, and active agents before closing/reopening that editor. The previous local source is kept in a hidden `.lemlio-recovery-*` sibling folder; local Git repositories, environments, and app caches stay with the working project.
-- **Conflicts:** if both devices edited, an uploaded ZIP was modified externally, or two devices saved competing revisions, neither version silently wins. Review device and time details, choose a Drive revision if several exist, then choose the PC source or download the selected Drive source into a new folder. **Pause uploads only** does not download anything. For ordinary projects, this is project-level conflict resolution. Shared projects instead merge their verified collaboration histories before backup and ask you to review file conflicts.
-- **Renaming:** saving a project title in Lemlio queues an update to its Drive ZIP name, even if the document files are unchanged. Renaming the ZIP directly in Drive keeps its identity and is preserved by ordinary backups. Lemlio title changes travel with incoming revisions. A filename edited directly in Drive is separate from the saved project title.
-- **Status:** the home page summarizes every project's backup, including pending, failed, and conflicting projects. The editor shows the open project's confirmed backup age.
-- **Reset:** Settings → Backup can rename the old **Lemlio Backups** folder (for example to **Lemlio Backups (reset 20260101-120000)**) and start fresh. Nothing is deleted.
-- **New computer or recovery:** install Dropbox, choose the same folder in Settings → Backup and select **Restore projects from backup**. Select backups and restore them into new local project folders. Restored projects keep their backup identity, so their next backup continues the same history.
+See the [collaboration guide](docs/COLLABORATION.md) for offline changes, switching hosts and limits.
 
-### Moving to a new computer
+## Where your files are
 
-Install Lemlio, press **Connect Dropbox** in **Settings → Backup** with the **same Dropbox account**, then select **Restore projects from backup**, choose your projects, and restore. Nothing is downloaded merely by connecting. If a project of the same title already exists on the new computer, use **Link to my project** instead of restoring: it becomes the same project, and newer backup revisions replace it in place with the previous files kept in a recovery folder. After restoration, edit the local copies normally; they become the source for future backups. On subsequent starts, unchanged closed projects receive newer revisions automatically. If both computers edited, review the versions first.
+A folder you open stays where it is. Imported projects are kept here:
 
-### Closing safely
+| System | Folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Lemlio\Projects\Imports` |
+| Mac | `~/Library/Application Support/Lemlio/Projects/Imports` |
 
-When you close Lemlio, it saves open edits and checks every project against Drive. The dialog shows confirmed backups, pending uploads, or conflicts and offers **Back up and close**. **Do not ask again when everything is backed up** skips the dialog only after all projects are verified and no compilation or agent is active. You can change this preference in Settings → General. Pending, disconnected, conflicting, or unsaved work still requires attention.
+You can also put a LaTeX project folder there yourself, and Lemlio finds it. **Imports folder** on the home screen opens it.
 
-Automatic backup is enabled by default, but requires a chosen backup folder and Lemlio to be running. This is a desktop backup workflow; live collaboration uses the desktop app, and there is no background upload service after the app closes. Changes that have not reached your backup folder are not protected against loss of the PC.
-
-Backups use your Dropbox storage. Editing always works offline; backups upload when Lemlio is online and retry otherwise.
-
-### Fonts and EPS figures
-
-The Windows and macOS releases include Latin Modern 2.005 under the GUST Font License. Bundled Tectonic can find these fonts and installed Windows fonts without modifying the system font installation. If Ghostscript or MiKTeX's converter is already installed, Lemlio converts EPS figures to PDF in the staged build copy; originals remain unchanged. EPS projects on PCs without a converter require Ghostscript or PDF versions of those figures. Tectonic remains the compiler.
-
-## Privacy and storage
+## Privacy
 
 | Data | Where it goes |
 | --- | --- |
-| **Documents, figures, PDFs, and history** | Stay in local project folders and app-managed files. |
-| **Codex requests** | Prompts and files used by the agent are sent to the configured model provider. |
-| **Backups** | Project ZIPs are stored in the Lemlio app folder of your own Dropbox (or in a synced folder you choose). |
-| **Dropbox sign-in** | Only a refresh token, in Windows Credential Manager or the macOS Keychain. No password is ever seen. The synced-folder path is saved in local settings. |
-| **Project identity** | Each project folder holds a small `.lemlio-project.json` with a random id so every computer recognizes the same project. Clones and imported ZIPs get their own id. |
-| **Installer and source repository** | Exclude personal projects, local build tools, and saved credentials. |
+| **Documents, PDFs, history and activity** | Stay on your computer. |
+| **Messages to the assistant** | Sent to OpenAI or Anthropic, with the files the assistant reads. |
+| **Backups** | Your own Dropbox, only if you connect it. |
+| **Dropbox sign-in** | Windows Credential Manager or the macOS Keychain. Lemlio never sees your password. |
+| **Update check** | Asks GitHub for the newest version. No project or account data is sent. |
 
-Project exports exclude `Keys/` and recognized credential filenames. Keep other sensitive files outside projects you export or back up.
+ZIP exports leave out a `Keys` folder and files recognised as credentials. Keep other secrets outside your projects.
 
 ## Build from source
 
@@ -279,39 +246,23 @@ The internal workspace package remains `@prismpro/desktop`. Windows and macOS re
 ### Project layout
 
 ```text
-apps/desktop/src/             React editor, project library, settings, and chat
-apps/desktop/src-tauri/src/   Rust backend, compilation, ZIP transfers, folder-based backups
-assets/                      Lemlio icon and demonstration screenshots
-scripts/                     Windows/macOS build preparation and development checks
-examples/                    Starter LaTeX project
-releases/                    Local release output; ignored by Git
+apps/desktop/src/             React interface: home screen, editor, PDF reader, chat and settings
+apps/desktop/src-tauri/src/   Rust backend: compiling, files, history, backups and assistants
+assets/                       Icon and screenshots
+docs/                         Guides and release notes
+examples/                     Starter LaTeX project
+scripts/                      Build preparation for Windows and macOS
 ```
 
-## Releases and help
+## Help
 
-- [Latest installer](https://github.com/samanjoy2/lemlio/releases/latest)
-- [All releases](https://github.com/samanjoy2/lemlio/releases)
-- [Source code](https://github.com/samanjoy2/lemlio)
-- [Report a bug or request a feature](https://github.com/samanjoy2/lemlio/issues)
+- [All releases and what changed](https://github.com/samanjoy2/lemlio/releases)
+- [Report a problem or suggest something](https://github.com/samanjoy2/lemlio/issues)
 
-For a bug report, include your Lemlio version, compiler choice, and steps to reproduce with a small sample project. Remove private document content and account credentials from any files or screenshots you share.
+When reporting a problem, include your Lemlio version, your compiler and the steps to repeat it. Remove private text and account details from files and screenshots first.
 
 ## Credits and license
 
-Lemlio builds on [Claude Prism by delibae](https://github.com/delibae/claude-prism), with substantial changes to Codex integration, project management, compilation, ZIP transfers, and the interface. Original MIT copyright notices are retained in [LICENSE](LICENSE).
+Lemlio is released under the [MIT license](LICENSE). It builds on [Claude Prism by delibae](https://github.com/delibae/claude-prism), and the original copyright notices are kept.
 
-Loading animations use [thinking-orbs](https://libraries.dev/orbs); chat effects use [Border Beam](https://libraries.dev/beam) and [Voice Glow](https://libraries.dev/voice). The VS Code icon comes from [Microsoft's VS Code repository](https://github.com/microsoft/vscode). Collaboration uses Yjs, y-protocols, and y-codemirror.next (MIT). Third-party projects retain their own licenses.
-
-Interface refinement follows the [unslop](https://heydamir.design/unslop) craft guidelines by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), licensed CC BY 4.0.
-
-PanelUI web components are used for shared controls, settings tabs, cloning dialogs and project/Drive surfaces. See [third-party notices](THIRD_PARTY_NOTICES.md) for the MIT attribution.
-
-
-## Choosing your AI assistant: Codex or Claude
-
-Lemlio works with either local CLI. Open **Settings → Assistant** and pick **Codex (OpenAI)** or **Claude (Anthropic)**.
-
-- Codex: `npm install -g @openai/codex`, then sign in with ChatGPT.
-- Claude: `npm install -g @anthropic-ai/claude-code`, then sign in with `claude auth login` (or the button in Settings).
-
-Each provider remembers its own model. Defaults are the cheapest options: GPT-6 Luna for Codex and Claude Haiku for Claude. Set `CLAUDE_BINARY` / `CODEX_BINARY` if the executable is not on your PATH.
+It also uses [Tauri](https://tauri.app), [Tectonic](https://tectonic-typesetting.github.io), [Yjs](https://yjs.dev), PanelUI, affectUI, Anime.js, [thinking-orbs](https://libraries.dev/orbs), [Border Beam](https://libraries.dev/beam) and [Voice Glow](https://libraries.dev/voice). The VS Code icon comes from [Microsoft's VS Code repository](https://github.com/microsoft/vscode). The interface follows the [unslop](https://heydamir.design/unslop) craft guidelines by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), licensed CC BY 4.0. See [third-party notices](THIRD_PARTY_NOTICES.md) for more licenses.
