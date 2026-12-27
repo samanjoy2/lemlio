@@ -118,6 +118,8 @@ export function PdfViewer({
   synctexClickRef.current = onSynctexClick;
   const textSelectRef = useRef(onTextSelect);
   textSelectRef.current = onTextSelect;
+  const containerResizeRef = useRef(onContainerResize);
+  containerResizeRef.current = onContainerResize;
 
   // Scroll preservation across recompile
   const isFirstLoad = useRef(true);
@@ -386,17 +388,19 @@ export function PdfViewer({
     return () => observer.disconnect();
   }, [pageSizes, scale, isActive, focusGen]);
 
-  // Report container dimensions to parent for fit-to-width/height
+  // Report container dimensions to parent for fit-to-width/height. The parent
+  // passes a new callback on every render, and a new observer always reports
+  // once, so depending on the callback would render both without end.
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !onContainerResize) return;
+    if (!container || !isActive) return;
     const ro = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
-      onContainerResize(width, height);
+      containerResizeRef.current?.(width, height);
     });
     ro.observe(container);
     return () => ro.disconnect();
-  }, [onContainerResize]);
+  }, [isActive]);
 
   // Native dblclick listener for synctex
   useEffect(() => {

@@ -134,10 +134,28 @@ export const ChatMessages: FC = () => {
 
 // ─── Message Bubble ───
 
-const MessageBubble: FC<{
+type BubbleProps = {
   message: CodexStreamMessage;
   toolResultMap: Map<string, ContentBlock>;
-}> = memo(({ message, toolResultMap }) => {
+};
+
+/** The map is new with every bit of a reply. Only a message that changed, or
+    whose own tool results changed, is drawn again; not the whole chat. */
+function sameBubble(before: BubbleProps, after: BubbleProps) {
+  if (before.message !== after.message) return false;
+  const content = after.message.message?.content;
+  return (
+    !Array.isArray(content) ||
+    content.every(
+      (block) =>
+        !block.id ||
+        before.toolResultMap.get(block.id) ===
+          after.toolResultMap.get(block.id),
+    )
+  );
+}
+
+const MessageBubble: FC<BubbleProps> = memo(({ message, toolResultMap }) => {
   if (message.type === "user") {
     return <UserMessage message={message} />;
   }
@@ -148,7 +166,7 @@ const MessageBubble: FC<{
     return <ResultMessage message={message} />;
   }
   return null;
-});
+}, sameBubble);
 
 // ─── User Message ───
 
