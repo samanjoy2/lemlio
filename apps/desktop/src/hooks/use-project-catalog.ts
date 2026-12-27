@@ -24,7 +24,11 @@ export function useProjectCatalog() {
       busy = true;
       void invoke<Record<string, string>>("project_titles")
         .then((titles) => {
-          if (!disposed) setTitles(titles);
+          // Asked every ten seconds; the same names must not redraw the page.
+          if (!disposed)
+            setTitles((old) =>
+              JSON.stringify(old) === JSON.stringify(titles) ? old : titles,
+            );
         })
         .catch(() => {});
       void invoke<ProjectCatalogData>("list_imported_projects")

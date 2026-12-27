@@ -37,7 +37,8 @@ type Range = "year" | "week" | "today";
 const HIDDEN_KEY = "lemlio-activity-hidden";
 const NONE: string[] = [];
 
-/** The flame moves with Lottie; without animations it is a plain icon. */
+/** The flame flickers once with Lottie and then rests: a loop would redraw the
+    screen for as long as it is open. Without animations it is a plain icon. */
 function Flame({ lit }: { lit: boolean }) {
   const host = useRef<HTMLSpanElement>(null);
   const [drawn, setDrawn] = useState(false);
@@ -58,19 +59,12 @@ function Flame({ lit }: { lit: boolean }) {
         const animation = lottie.loadAnimation({
           container: host.current,
           renderer: "svg",
-          loop: true,
+          loop: false,
           autoplay: true,
           animationData: structuredClone(streakFlame),
         });
         setDrawn(true);
-        // Nobody sees it in the background, so it rests there.
-        const rest = () =>
-          document.hidden ? animation.pause() : animation.play();
-        document.addEventListener("visibilitychange", rest);
-        stop = () => {
-          document.removeEventListener("visibilitychange", rest);
-          animation.destroy();
-        };
+        stop = () => animation.destroy();
       })
       .catch(() => {});
     return () => {
